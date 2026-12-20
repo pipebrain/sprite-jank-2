@@ -12,6 +12,7 @@ async function check(browser) {
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(6000);
   const button = name => page.getByRole('button', {name, exact:true});
+  const workspace = name => page.getByRole('tab', {name, exact:true});
   const panels = page.locator('[data-view]');
   const frame = () => page.evaluate(() => new Promise(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -55,8 +56,7 @@ async function check(browser) {
   }
 
   await page.goto(pathToFileURL(path.resolve(__dirname, '../dist/Workspace.html')).href);
-  await button('Workspace').click();
-  await page.getByRole('menuitem', {name:'Four views', exact:true}).click();
+  await workspace('Four views').click();
   await panels.nth(3).locator('canvas').waitFor();
   const views = {};
   for (const panel of await panels.all()) views[await panel.getByLabel('Camera angle').inputValue()] = panel;
@@ -187,10 +187,11 @@ async function check(browser) {
   await button('Window').click();
   await page.getByRole('menuitem',{name:'Tools',exact:true}).click();
   assert.equal(await cursor(),exact);
-  await button('Workspace').click();
-  await page.getByRole('menuitem',{name:'Reconstruction',exact:true}).click();
-  await button('Workspace').click();
-  await page.getByRole('menuitem',{name:'Four views',exact:true}).click();
+  await workspace('Reconstruction').click();
+  await frame();
+  assert.equal(await panels.first().getAttribute('data-cursor'),exact);
+  await workspace('Four views').click();
+  await panels.nth(3).locator('canvas').waitFor();
   await shared('tool','erase');
   assert.equal(await cursor(),exact);
   await page.reload();

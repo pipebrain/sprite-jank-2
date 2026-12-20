@@ -58,9 +58,18 @@ function surface(cells, palette) {
   return {slots, points, colors, visible};
 }
 
-function projection(w, h, ratio, {yaw, pitch, scale, panX = 0, panY = 0}, compact) {
-  const s = Math.sin(yaw), c = Math.cos(yaw);
-  const t = Math.sin(pitch), u = Math.cos(pitch);
+// Express the compact camera's screen axes in grid coordinates. This also
+// works for an inactive tab with a saved camera and no canvas dimensions.
+export function cameraPlane(camera) {
+  const preset = angles[camera.view] || home;
+  const {yaw = preset.yaw, pitch = preset.pitch} = camera;
+  const s = Math.sin(yaw), c = Math.cos(yaw), t = Math.sin(pitch), u = Math.cos(pitch);
+  return {s,c,t,u, right:[c,s,0], down:[t*s,-t*c,-u], center:[sx/2,sy/2,22.5-3*t]};
+}
+
+function projection(w, h, ratio, camera, compact) {
+  const {scale, panX = 0, panY = 0} = camera;
+  const {s,c,t,u,center} = cameraPlane(camera);
   // Use a fixed framing box so edits never shift the camera.
   let unit, floor;
   if (compact) {
@@ -70,7 +79,7 @@ function projection(w, h, ratio, {yaw, pitch, scale, panX = 0, panY = 0}, compac
     const depth = 16 * Math.abs(c) + 30 * Math.abs(s);
     unit = scale * Math.min(.92 * w / width, .87 * h / (45 * u + 16 * Math.abs(t)),
       .96 * h / (45 * u + depth * Math.abs(t)));
-    floor = .5 * h + (22.5 - 3*t) * unit * u;
+    floor = .5 * h + center[2] * unit * u;
   } else {
     // Reserve room for overlay controls and the full footprint at high pitch.
     const span = sx * Math.abs(c) + sy * Math.abs(s);
@@ -235,7 +244,7 @@ function highlight(ctx, view, hit, color, tool, ratio) {
 }
 
 export function createViewport(canvas, onEdit, onHover, {
-  camera: initial, onCamera, compact = false, drawOverlays,
+  camera: initial, onCamera, onNavigate, compact = false, drawOverlays,
 } = {}) {
   const ctx = canvas.getContext('2d');
   const scene = document.createElement('canvas'), back = scene.getContext('2d');
@@ -325,7 +334,7 @@ export function createViewport(canvas, onEdit, onHover, {
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function getCamera() { return {...camera}; }
-  function setCamera(next, notify = true) {
+  function setCamera(next, notify = true, command) {
     if (!next) return;
     const view = Object.hasOwn(angles,next.view) ? next.view : camera.view;
     const base = view !== camera.view ? angles[view] : camera;
@@ -339,12 +348,19 @@ export function createViewport(canvas, onEdit, onHover, {
     const locked = typeof next.locked === 'boolean' ? next.locked : camera.locked;
     const moved = camera.yaw !== yaw || camera.pitch !== pitch || camera.scale !== scale ||
       (workspace && (camera.panX !== panX || camera.panY !== panY));
-    if (!moved && camera.grid === grid && camera.view === view && (!workspace || camera.locked === locked)) return;
+    if (!moved && camera.grid === grid && camera.view === view && (!workspace || camera.locked === locked)) {
+      // Two focus points can overlap here but differ in depth in another view.
+      if (notify && command) onNavigate?.(getCamera(),command);
+      return;
+    }
     Object.assign(camera,{yaw,pitch,scale,grid,view});
     if (workspace) Object.assign(camera,{panX,panY,locked});
     if (workspace && moved) refreshHover = true;
     request();
-    if (notify) onCamera?.(getCamera());
+    if (notify) {
+      onCamera?.(getCamera());
+      onNavigate?.(getCamera(),command);
+    }
   }
   setCamera(initial,false);
   function zoom(delta, event) {
@@ -359,7 +375,7 @@ export function createViewport(canvas, onEdit, onHover, {
     const deltaUnit = (camera.scale/scale-1)/view.unit;
     setCamera({scale, panX:camera.panX+x*deltaUnit, panY:camera.panY+y*deltaUnit});
   }
-  function frameAll() {
+  function frameScale() {
     const frame = {scale:1,panX:0,panY:0};
     if (workspace && model && view) {
       // Keep the default framing unless edits extend past its margins.
@@ -374,7 +390,10 @@ export function createViewport(canvas, onEdit, onHover, {
           .48*fit.h/(Math.abs(v-fit.h/2)+halfHeight));
       }
     }
-    setCamera(frame);
+    return frame.scale;
+  }
+  function frameAll() {
+    setCamera({scale:frameScale(),panX:0,panY:0},true,{frame:true});
   }
   function focus(xyz) {
     if (!workspace) return;
@@ -385,7 +404,7 @@ export function createViewport(canvas, onEdit, onHover, {
     if (!p || !inside(p)) return;
     const [x,y] = view.project(p[0]+.5,p[1]+.5,p[2]+.5);
     setCamera({scale:Math.max(2,camera.scale),
-      panX:camera.panX+(view.w/2-x)/view.unit,panY:camera.panY+(view.h/2-y)/view.unit});
+      panX:camera.panX+(view.w/2-x)/view.unit,panY:camera.panY+(view.h/2-y)/view.unit},true,{focus:p});
   }
   const resize = new ResizeObserver(() => request());
   resize.observe(canvas);
@@ -485,7 +504,8 @@ export function createViewport(canvas, onEdit, onHover, {
     getCamera,
     setCamera,
     setView(view) { if (Object.hasOwn(angles,view)) setCamera({...angles[view],view}); },
-    reset() { setCamera(defaults); },
+    reset() { setCamera(defaults,true,{frame:true}); },
+    frameScale,
     frameAll,
     focus,
     zoom,

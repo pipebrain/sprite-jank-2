@@ -19,6 +19,7 @@ async function check(browser) {
   page.setDefaultTimeout(8000);
   const button = name => page.getByRole('button', {name, exact:true});
   const tap = name => button(name).tap();
+  const workspace = name => page.getByRole('tab', {name, exact:true}).tap();
   const selected = async name => assert.equal(await button(name).getAttribute('aria-pressed'), 'true', name);
   const model = page.getByLabel('Kestrel voxel model');
   const activeTool = async name => assert.equal(await page.locator('[data-view]').getAttribute('data-tool'),name);
@@ -50,6 +51,24 @@ async function check(browser) {
   await tap('Previous step');
   assert.deepEqual(await snapshot(), painted);
 
+  // A compact workspace remembers its panel and camera separately from the
+  // desktop tree, even when React reuses a single Model panel.
+  const mobileAngle = page.locator('.compact').getByLabel('Camera angle');
+  await workspace('Four views');
+  await selected('Model');
+  assert.equal(await button('Link navigation').count(), 0);
+  await mobileAngle.selectOption('Back');
+  await workspace('Reconstruction');
+  await selected('History');
+  await tap('Model');
+  await mobileAngle.selectOption('Left');
+  await workspace('Four views');
+  assert.equal(await mobileAngle.inputValue(), 'Back');
+  await workspace('Reconstruction');
+  assert.equal(await mobileAngle.inputValue(), 'Left');
+  await activeTool('erase');
+  assert.deepEqual(await snapshot(), painted);
+
   // Customize the desktop so a fallback to the default layout cannot pass.
   await page.setViewportSize(desktop);
   await tap('Close Palette');
@@ -62,6 +81,7 @@ async function check(browser) {
   assert.deepEqual(await snapshot(), painted);
 
   await page.setViewportSize(phone);
+  assert.equal(await mobileAngle.inputValue(), 'Left');
   await tap('Refs');
   await tap('Select Top');
   await tap('Properties');
@@ -121,6 +141,16 @@ async function check(browser) {
   assert.deepEqual(await snapshot(), corrected);
   await tap('Undo');
   assert.deepEqual(await snapshot(), painted);
+  await page.setViewportSize(phone);
+  await selected('Model');
+  await page.reload();
+  await model.waitFor();
+  assert.equal(await mobileAngle.inputValue(), 'Left');
+  await workspace('Four views');
+  assert.equal(await mobileAngle.inputValue(), 'Back');
+  await workspace('Reconstruction');
+  await tap('Properties');
+  await button('Unpin reference').waitFor();
   assert.deepEqual(errors, []);
 }
 

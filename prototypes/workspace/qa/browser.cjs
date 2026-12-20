@@ -8,6 +8,7 @@ const root=path.resolve(__dirname,'..');
 const dist=path.join(root,'dist'),evidence=path.join(root,'evidence');
 const site='https://workspace.invalid/sprite-jank-2/';
 const desktop={width:1440,height:900};
+const workspace=(page,name)=>page.getByRole('tab',{name,exact:true});
 
 // Some browsers return a Promise from scrollIntoView. Exercise that contract
 // even on older Chromium, without changing the main end-to-end runs.
@@ -25,8 +26,7 @@ async function checkLayoutSwitch(browser){
     });
     await page.goto(pathToFileURL(path.join(dist,'Workspace.html')).href);
     for(const name of ['Four views','Reconstruction','Four views']){
-      await page.getByRole('button',{name:'Workspace',exact:true}).click();
-      await page.getByRole('menuitem',{name,exact:true}).click();
+      await workspace(page,name).click();
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
       assert.deepEqual(errors,[],'Unexpected browser errors switching to '+name);
       const angles=await page.locator('.view-selector select').evaluateAll(els=>els.map(el=>el.value).sort());
@@ -71,7 +71,7 @@ async function exercise(browser,offline){
   };
   const drag=async(source,target,fy=0.5)=>{
     const from=await source.boundingBox(),to=await target.boundingBox();
-    const x=from.x+45,y=from.y+from.height/2;
+    const x=from.x+from.width/2,y=from.y+from.height/2;
     const endX=to.x+to.width/2,endY=to.y+to.height*fy;
     await page.mouse.move(x,y);
     await page.mouse.down();
@@ -87,6 +87,7 @@ async function exercise(browser,offline){
 
   await page.goto(offline?pathToFileURL(path.join(dist,'Workspace.html')).href:site);
   await ready();
+  assert.equal(await workspace(page,'Reconstruction').getAttribute('aria-selected'),'true');
   assert.equal(await groups(),5);
   const original=await snapshot();
   assert.equal(original.cells.length,8321);
@@ -114,6 +115,7 @@ async function exercise(browser,offline){
   await page.keyboard.press('Escape');
   await button('Maximize 3D Viewport').waitFor();
   await menu('Window','Reset workspace');
+  await click('Reset');
   await click('Close Palette');
   assert.equal(await tab('palette').count(),0);
   await menu('Window','Palette');
@@ -161,10 +163,12 @@ async function exercise(browser,offline){
   await click('Redo');
   assert.deepEqual((await snapshot()).cells,edited.cells);
 
-  await menu('Workspace','Save workspace…');
-  await page.locator('[name=layoutName]').fill('Pair');
-  await click('Save layout');
-  await menu('Workspace','Four views');
+  // Duplicate the two-camera arrangement. Each tab keeps its own camera settings.
+  await menu('Workspace options','Duplicate workspace');
+  await page.getByRole('textbox',{name:'Workspace name',exact:true}).fill('Pair');
+  await click('Duplicate');
+  await workspace(page,'Four views').click();
+  await ready();
   assert.deepEqual(await page.locator('.view-selector select').evaluateAll(els=>els.map(el=>el.value).sort()),['Front','Orbit','Side','Top']);
   const front=second.locator('canvas');
   const {width,height}=await front.boundingBox();
@@ -172,7 +176,8 @@ async function exercise(browser,offline){
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-view]')).every(el=>el.dataset.ghost));
   await ready();
   await shot('four-views');
-  await menu('Workspace','Load Pair');
+  await workspace(page,'Pair').click();
+  await ready();
   assert.equal(await grid(second),'false');
   assert.equal(await zoom(second),'85%');
   assert.deepEqual((await snapshot()).cells,edited.cells);
@@ -180,17 +185,25 @@ async function exercise(browser,offline){
   await second.locator('select').selectOption('Side');
   await page.reload();
   await ready();
+  assert.equal(await workspace(page,'Pair').getAttribute('aria-selected'),'true');
   assert.equal(await angle(second),'Side');
   assert.equal(await zoom(second),'85%');
   assert.equal(await grid(second),'false');
+  await click('Restore 3D Viewport 2');
   assert.equal(await angle(first),'Orbit');
   assert.equal(await page.locator('.status .edits').innerText(),'0 edited');
+  await workspace(page,'Reconstruction').click();
+  await ready();
+  assert.equal(await angle(second),'Front');
+  assert.equal(await zoom(second),'85%');
   await menu('Window','Reset workspace');
+  await click('Reset');
 
   // Empty desktops have a recovery path and can still export the document.
   for(const id of ['3D Viewport','Tools','References','Palette','Properties','History'])await click('Close '+id);
   await page.getByText('Kestrel is still open').waitFor();
   await click('Reset workspace');
+  await click('Reset');
   await click('Import PNG');
   await page.locator('input[type=file]').setInputFiles(path.join(dist,'fixtures/front.png'));
   await page.getByText('front.png',{exact:true}).waitFor();

@@ -2,14 +2,15 @@ import React,{useContext,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {DockviewReact} from 'dockview';
 import {
   Undo2,Redo2,Download,GripVertical,Ellipsis,X,Maximize2,Minimize2,
-  Upload,ChevronDown,Check,PanelsTopLeft,Columns2,Rows2,PanelTop,Plus,
-  RotateCcw,BookOpen,Box,LayoutGrid,FileText,Save,FolderOpen,MousePointer2,Menu
+  Upload,ChevronDown,Check,Columns2,Rows2,PanelTop,Plus,
+  RotateCcw,BookOpen,Box,FileText,MousePointer2,Menu
 } from 'lucide-react';
 import {launch,Logo,IconButton,Dialog,save} from './studio.jsx';
 import {notices} from './generated.js';
 import {size} from './model.js';
 import {useEditing,actions} from './editing.jsx';
 import {Session,components,icons} from './panels.jsx';
+import {WorkspaceTabs,WorkspaceDialog} from './tabs.jsx';
 import {createLayout,isView,kind,kinds,title} from './layout.js';
 import 'dockview/dist/styles/dockview.css';
 import './workspace.css';
@@ -19,11 +20,26 @@ const small=matchMedia('(max-width: 800px), (max-height: 455px)');
 const toggle=api=>api.isMaximized()?api.exitMaximized():api.maximize();
 
 function PanelTab({api}){
-  const Icon=icons[kind(api.id)];
-  return <button className="panel-title" data-tab={api.id} title={title(api.id)+' · Drag to dock · Double-click to maximize'}
-    onDoubleClick={()=>toggle(api)} onClick={()=>api.setActive()}>
-    <GripVertical className="handle"/><Icon/><span>{title(api.id)}</span>
-  </button>;
+  const {desk,popup}=useContext(Session);
+  const current=kind(api.id),Icon=icons[current];
+  function types(e){
+    const items=kinds.map(type=>{
+      const used=type!=='viewport'&&desk.api.getPanel(type);
+      return [title(type),icons[type],()=>desk.changeType(api.id,type),type===current,
+        type===current?<Check/>:used?'Swap':null];
+    });
+    popup(e,items);
+  }
+  return <div className="panel-header">
+    <button className="panel-type" aria-label={'Change '+title(api.id)+' panel type'}
+      title="Change panel type" aria-haspopup="menu" onClick={types} onDoubleClick={e=>e.stopPropagation()}>
+      <Icon/><ChevronDown/>
+    </button>
+    <button className="panel-title" data-tab={api.id} title={title(api.id)+' · Drag to dock · Double-click to maximize'}
+      onDoubleClick={()=>toggle(api)} onClick={()=>api.setActive()}>
+      <span>{title(api.id)}</span><GripVertical className="handle"/>
+    </button>
+  </div>;
 }
 
 function Actions({activePanel:panel,group}){
@@ -62,10 +78,10 @@ function Actions({activePanel:panel,group}){
 }
 
 function Empty(){
-  const {desk}=useContext(Session);
+  const {dialog}=useContext(Session);
   return <div className="empty"><Box/><h2>Kestrel is still open</h2>
     <p>Open panels from Window or restore the default layout.</p>
-    <button className="secondary" onClick={()=>desk.restore()}><RotateCcw/>Reset workspace</button>
+    <button className="secondary" onClick={()=>dialog('reset')}><RotateCcw/>Reset workspace</button>
   </div>;
 }
 
@@ -108,8 +124,10 @@ function MenuList({menu,close}){
 function LayoutHelp({dismiss}){
   return <Dialog title="Arrange your workspace" dismiss={dismiss}>
     <div className="bodytext">
+      <h3>Workspaces</h3>
+      <p>Switch tabs to change your layout. Each tab keeps its own panels, cameras and links. Add a workspace with + or duplicate the current one from its menu. Double-click a tab to rename it or drag to reorder.</p>
       <h3>Move or combine panels</h3>
-      <p>Drag a title to an edge to split the space, or drop it in the centre to group panels as tabs. Drag dividers to resize. The three-dot menu also offers these actions.</p>
+      <p>Drag a title to an edge to split the space, or drop it in the centre to group panels as tabs. Drag dividers to resize. Click the icon beside a title to change the panel type. Swap trades places with an existing panel.</p>
       <h3>Make room to work</h3>
       <p>Double-click a title to maximize it. Press Escape to restore. Close a panel with × and reopen it from Window. Closing panels leaves the model intact.</p>
       <h3>One tool, multiple angles</h3>
@@ -118,8 +136,9 @@ function LayoutHelp({dismiss}){
       <p>Shift-click a voxel, choose 3D Cursor (C) or enter XYZ in Tools. The orange ring stays put as the ghost follows your pointer. Select a voxel to mark it in cyan. Escape clears the selection.</p>
       <h3>Navigate each view</h3>
       <p>Drag to orbit, Shift-drag to pan and scroll to zoom at the pointer. Lock rotation to pan with a normal drag. Press F to focus the hovered cell or the cursor. Home frames the model.</p>
-      <h3>Keep your layout</h3>
-      <p>The browser remembers your desktop layout when local storage is available. Save a named workspace before trying another layout. Export JSON to keep a copy of your model before reloading or closing the page.</p>
+      <h3>Link views</h3>
+      <p>Enable the chain button in two or more viewports to share zoom and pan while keeping their angles and grids independent.</p>
+      <p>Layouts are stored in this browser when available. Export JSON to keep a snapshot of your model before reloading or closing the page.</p>
     </div>
     <footer><button className="primary" onClick={dismiss}>Done</button></footer>
   </Dialog>;
@@ -143,16 +162,7 @@ function AppBar(){
     const views=desk.api.panels.filter(p=>isView(p.id)).map(p=>p.id);
     const ids=[...(views.length?views:['viewport']),...kinds.slice(1)];
     popup(e,[...ids.map(id=>[title(id),icons[kind(id)],()=>desk.open(id),false,desk.api.getPanel(id)?<Check/>:null]),null,
-      ['New 3D Viewport',Plus,()=>desk.newView()],['Reset workspace',RotateCcw,()=>desk.restore()]]);
-  }
-  function layouts(e){
-    const saved=desk.saved;
-    popup(e,[
-      ['Reconstruction',PanelsTopLeft,()=>desk.restore()],
-      ['Four views',LayoutGrid,()=>desk.restore(null,true)],null,
-      ['Save workspace…',Save,()=>dialog('name')],
-      [saved?'Load '+saved.name:'Load saved workspace',FolderOpen,()=>desk.restore(saved),!saved]
-    ]);
+      ['New 3D Viewport',Plus,()=>desk.newView()],['Reset workspace',RotateCcw,()=>dialog('reset')]]);
   }
   return <header className="appbar">
     <div className="brand"><Logo/><span>SpriteJank</span></div>
@@ -160,8 +170,6 @@ function AppBar(){
       <nav>{[['File',e=>popup(e,file)],['Edit',e=>popup(e,edit)],['Window',windowMenu],['Help',e=>popup(e,help)]]
         .map(([name,click])=><button key={name} aria-haspopup="menu" onClick={click}>{name}</button>)}</nav>}
     <div className="project"><Box size={16}/>Kestrel</div>
-    {!compact&&<button className="layout-picker" aria-label="Workspace" aria-haspopup="menu" onClick={layouts}>
-      <PanelsTopLeft/><span>{desk.name}</span><ChevronDown/></button>}
     <span className="sep"/>
     <IconButton icon={Undo2} label="Undo" disabled={noUndo} onClick={undo}/>
     <IconButton icon={Redo2} label="Redo" disabled={noRedo} onClick={redo}/>
@@ -186,9 +194,11 @@ function Compact({screen,go}){
 function Workspace(state){
   const {doc,cells,busy,historyStep,modal,show}=state;
   const [desk]=useState(createLayout);
-  const [compact,narrow]=useState(small.matches),[screen,go]=useState('viewport');
+  const [compact,narrow]=useState(small.matches);
+  const {screen,pinned}=desk;
+  function go(next){desk.current.screen=next;desk.queue();desk.publish();}
+  function pin(index){desk.current.pinned=index;desk.queue();desk.publish();}
   const [menu,setMenu]=useState(null),[popupType,dialog]=useState(null);
-  const [pinned,pin]=useState(null);
   const editing=useEditing(state,compact,go);
   const [,refresh]=useState(0);
   desk.publish=()=>refresh(n=>n+1);
@@ -199,16 +209,13 @@ function Workspace(state){
     const resize=()=>{
       if(small.matches){
         dialog(null);
-        if(desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();
         desk.persist();
         desk.detach();
-      }
+      }else desk.persist();
       narrow(small.matches);
     };
-    const flush=()=>{
-      if(desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();
-      desk.persist();
-    };
+    const flush=()=>desk.persist();
+    if(small.matches)desk.queue();
     small.addEventListener('change',resize);
     window.addEventListener('pagehide',flush);
     return ()=>{
@@ -248,18 +255,11 @@ function Workspace(state){
     return ()=>window.removeEventListener('keydown',key);
   });
   const dismiss=()=>dialog(null);
-  function saveWorkspace(event){
-    event.preventDefault();
-    if(!desk.api)return dismiss();
-    if(desk.api.hasMaximizedGroup())desk.api.exitMaximizedGroup();
-    desk.name=event.target.elements.layoutName.value.trim()||'My workspace';
-    desk.persist(true);
-    dismiss();
-  }
   return <Session.Provider value={{...state,...editing,pinned,pin,desk,popup,compact,screen,go,dialog}}>
     <div className={'workbench'+(compact?' compact':'')} aria-busy={busy}>
       <AppBar/>
-      {compact?<Compact screen={screen} go={go}/>:<div className="desktop">
+      <WorkspaceTabs/>
+      {compact?<Compact key={desk.active} screen={screen} go={go}/>:<div className="desktop">
         <DockviewReact theme={theme} components={components} defaultTabComponent={PanelTab}
           singleTabMode="fullwidth" rightHeaderActionsComponent={Actions} watermarkComponent={Empty}
           disableFloatingGroups onReady={({api})=>desk.attach(api)}/>
@@ -274,16 +274,7 @@ function Workspace(state){
       </footer>
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}
-      {popupType==='name'&&<Dialog title="Save workspace" dismiss={dismiss}>
-        <form onSubmit={saveWorkspace}>
-          <div className="bodytext">
-            <label>Workspace name<input name="layoutName" autoFocus maxLength="24" required
-              defaultValue={desk.saved?.name||'My workspace'}/></label>
-            <p>{desk.saved?'Replaces the previous saved layout. ':''}Stores the panels and cameras in this browser. Export your model separately.</p>
-          </div>
-          <footer><button type="button" onClick={dismiss}>Cancel</button><button className="primary" type="submit">Save layout</button></footer>
-        </form>
-      </Dialog>}
+      {popupType&&popupType!=='guide'&&<WorkspaceDialog action={popupType} dismiss={dismiss}/>}
     </div>
   </Session.Provider>;
 }

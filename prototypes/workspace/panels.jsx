@@ -2,7 +2,7 @@ import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {
   Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Pin,PinOff,
   Grid3X3,Focus,Minus,Plus,TriangleAlert,Mouse,ChevronDown,Check,Undo2,Redo2,
-  PencilRuler,Lock,LockOpen,Scan,RotateCcw
+  PencilRuler,Lock,LockOpen,Scan,RotateCcw,Link2
 } from 'lucide-react';
 import {Inspect,ReferenceList,Palette,IconButton} from './studio.jsx';
 import {palette,names} from './generated.js';
@@ -11,6 +11,7 @@ import {views} from './model.js';
 import {drawOverlays} from './markers.js';
 import {ToolPanel,actions} from './editing.jsx';
 import {title} from './layout.js';
+import {navigate,toggleNavigation} from './navigation.js';
 
 export const Session=createContext(null);
 export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History};
@@ -79,23 +80,28 @@ function Tools(){
 }
 
 function Viewport({api:{id}}){
-  const {cells,doc,slot,desk,tool,preview,apply,markers}=useContext(Session);
+  const {cells,doc,slot,desk,tool,preview,apply,markers,compact}=useContext(Session);
+  // A workspace switch can reuse the same panel ID and DOM node. configure()
+  // supplies a new camera map even when the model and tools are unchanged.
+  const {cameras}=desk;
   const canvas=useRef(),renderer=useRef(),commit=useRef();
-  const [camera,readCamera]=useState(()=>desk.cameras[id]||{});
+  const [camera,readCamera]=useState(()=>cameras[id]||{});
+  const linked=!!desk.linked?.includes(id);
   commit.current=apply;
   useEffect(()=>{
     const instance=createViewport(canvas.current,(...args)=>commit.current(...args),(xyz,action)=>{
       if(!xyz||desk.hovered===id)preview(id,xyz,action);
     },{
-      compact:true,camera:desk.cameras[id],drawOverlays,
-      onCamera:next=>{
-        desk.cameras[id]=next;
-        readCamera(next);
-        desk.queue();
-      }
+      compact:true,camera:cameras[id],drawOverlays,
+      onCamera:readCamera,
+      onNavigate:(next,command)=>navigate(desk,id,next,command)
     });
-    desk.renderers.set(id,instance);
+    desk.renderers.set(id,{...instance,syncCamera(next){
+      instance.setCamera(next,false);
+      readCamera(instance.getCamera());
+    }});
     renderer.current=instance;
+    cameras[id]={...cameras[id],...instance.getCamera()};
     readCamera(instance.getCamera());
     return ()=>{
       if(desk.hovered===id)desk.hovered=null;
@@ -103,10 +109,10 @@ function Viewport({api:{id}}){
       desk.renderers.delete(id);
       instance.destroy();
     };
-  },[id,desk,preview]);
-  useEffect(()=>{renderer.current.setCells(cells,palette);},[cells]);
-  useEffect(()=>{renderer.current.setTool(tool,slot);},[tool,slot]);
-  useEffect(()=>{renderer.current.setMarkers(markers);},[markers]);
+  },[id,desk,cameras,preview]);
+  useEffect(()=>{renderer.current.setCells(cells,palette);},[id,cameras,cells]);
+  useEffect(()=>{renderer.current.setTool(tool,slot);},[id,cameras,tool,slot]);
+  useEffect(()=>{renderer.current.setMarkers(markers);},[id,cameras,markers]);
   const {ghost,cursor}=markers;
   const [,,name]=actions.find(a=>a[0]===tool);
   return <section className="viewport" data-view={id} aria-label={title(id)}
@@ -119,6 +125,9 @@ function Viewport({api:{id}}){
           <option value="Side">Side (+X)</option><option>Left</option><option>Top</option><option>Bottom</option>
         </select><ChevronDown size={13}/>
       </div>
+      {!compact&&<IconButton label={linked?'Unlink navigation':'Link navigation'} icon={Link2}
+        title={linked?'Unlink navigation':desk.linked.length?'Join linked views for pan, zoom and focus':'Link navigation, then select the chain in another view'}
+        active={linked} aria-pressed={linked} onClick={()=>toggleNavigation(desk,id)}/>}
       <IconButton label={camera.locked?'Unlock rotation':'Lock rotation'} icon={camera.locked?Lock:LockOpen}
         active={camera.locked} aria-pressed={!!camera.locked} onClick={()=>renderer.current.setCamera({locked:!camera.locked})}/>
       <IconButton label="Toggle grid" icon={Grid3X3} active={camera.grid} aria-pressed={camera.grid}
