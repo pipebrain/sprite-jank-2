@@ -1,0 +1,41 @@
+{
+  "engine": "FLARE 1.15 macOS x86_64",
+  "engineSha256": "c77e9f459c87cf18d9a265f1ee563229e19a801c04ea020d0c8dbd0b6cb270f2",
+  "sdlWheelSha256": "cab126a82c2bd2cd79b6cb8da906916884789c9f4f1ae4cf861f26438ce651a4",
+  "archiveSha256": "966638573ba987a196b18d805dea16ae6ad6b76e1b78058c57c249eecf231131",
+  "revision": "7e82dd7658da3d26a889d904c6b59d7fabcc263606b0e3afb417ead4384c1aa4",
+  "fixtureSha256": "7e99023d349c6c6dec8add39610a614033de30a6863412a704aad2457a34ccac",
+  "campaign": "Empyrean 1.15",
+  "map": "Arrival",
+  "hero": "Brute, male, head_short",
+  "overlayFiles": 11,
+  "control": "stock",
+  "captures": [
+    "stock",
+    "equipped",
+    "empty",
+    "restored"
+  ],
+  "resolution": [
+    1706,
+    960
+  ],
+  "presentedFrame": 40,
+  "screenFacing": "S",
+  "worldFacing": "SE",
+  "actorRectXYXY": [
+    790,
+    385,
+    918,
+    513
+  ],
+  "removedItem": 8,
+  "matchingBodyPixels": 2666,
+  "changedGearPixels": 238,
+  "otherChangesInsideTile": 0,
+  "restoredTileExact": true,
+  "stockErrors": [
+    "SDLSoftwareRenderDevice: Couldn't load image: 'images/menus/game_over.png'. SDL_RWFromFile(): No file or no mode specified"
+  ],
+  "newErrors": []
+}

@@ -1,0 +1,168 @@
+// Grid coordinates are integers. Image space is top-left, y down. +Z is up.
+export const size = [32, 20, 48];
+export const views = [
+  {view:'front', label:'Front', width:32, height:48, ray:([x,y,z]) => [x,47-z,y]},
+  {view:'left',  label:'Side',  width:20, height:48, ray:([x,y,z]) => [y,47-z,31-x]},
+  {view:'top',   label:'Top',   width:32, height:20, ray:([x,y,z]) => [x,19-y,47-z]},
+];
+export const key = ([x,y,z]) => x + size[0] * (y + z*size[1]);
+export const inside = p => p.length >= 3 && size.every((n,i) => Number.isInteger(p[i]) && p[i]>=0 && p[i]<n);
+const alphabet = '.123456789ABC';
+
+export function renderView(cells, {width,height,ray}) {
+  const slots = new Uint8Array(width*height);
+  const depth = new Uint8Array(width*height).fill(255);
+  for (const cell of cells) {
+    const [u,v,d] = ray(cell), i = v*width + u;
+    if (d < depth[i]) {
+      slots[i] = cell[3];
+      depth[i] = d;
+    }
+  }
+  return slots;
+}
+
+export function rgba(slots, palette) {
+  const data = new Uint8ClampedArray(slots.length*4);
+  const colors = palette.map(c => c.slice(1,7).match(/../g).map(hex=>parseInt(hex,16)));
+  slots.forEach((s,i)=>{ if (s) data.set([...colors[s],255],i*4); });
+  return data;
+}
+
+export function quantize(data, palette) {
+  const colors = palette.slice(1).map(c => c.slice(1,7).match(/../g).map(hex=>parseInt(hex,16)));
+  const slots = new Uint8Array(data.length/4);
+  for (let i=0;i<slots.length;i++) {
+    if (data[4*i+3] < 128) continue;
+    let min = Infinity;
+    colors.forEach(([r,g,b],index) => {
+      const delta = (r-data[4*i])**2 + (g-data[4*i+1])**2 + (b-data[4*i+2])**2;
+      if (delta < min) { min = delta; slots[i] = index+1; }
+    });
+  }
+  return slots;
+}
+
+// Offsets never mutate the underlying pixels, even if part of a view moves outside the grid.
+export function registered(ref, view) {
+  const slots = new Uint8Array(view.width*view.height);
+  let clipped = 0;
+  const left = Math.floor((view.width-ref.width)/2)+ref.x;
+  const top = (view.view==='top' ? Math.floor((view.height-ref.height)/2) : view.height-ref.height)+ref.y;
+  ref.slots.forEach((s,i)=>{
+    if (!s) return;
+    const u=i%ref.width+left, v=Math.floor(i/ref.width)+top;
+    if (u<0 || v<0 || u>=view.width || v>=view.height) clipped++;
+    else slots[v*view.width+u]=s;
+  });
+  return {slots,clipped};
+}
+
+export function example(pristine, shifted=false) {
+  const refs = pristine.map(r=>({...r,slots:r.slots.slice(),x:0,y:0,enabled:true}));
+  if (shifted) {
+    const r=refs[1];
+    const {slots,clipped} = registered({...r,y:-3},views[1]);
+    if (clipped) throw Error('Shifted example needs three empty rows above the antenna.');
+    refs[1]={...r,slots,shifted:true};
+  }
+  return refs;
+}
+
+export function requestFor(refs) {
+  const inputs = [];
+  refs.forEach((ref,i) => {
+    if (!ref.enabled) return;
+    const {view,width,height}=views[i];
+    const {slots}=registered(ref,views[i]);
+    const legend = {};
+    const rows = Array.from({length:height},(_,v)=>{
+      let row = '';
+      for (const s of slots.subarray(v*width,(v+1)*width)) {
+        if (s>=alphabet.length) throw Error('Invalid palette slot.');
+        if (s) legend[alphabet[s]] = s;
+        row += alphabet[s];
+      }
+      return row;
+    });
+    inputs.push({view,rows,legend});
+  });
+  if (inputs.length<2) throw Error('Keep at least two references enabled.');
+  return {size,origin:[0,0,0],cellsPerPixel:1,coverage:0.5,views:inputs};
+}
+
+// The truth model is used only for evaluation, never in the worker request or edit path.
+export function compare(sets, extraMissing=0) {
+  const [expected, actual]=sets;
+  let hit=0, missing=extraMissing, excess=0;
+  expected.forEach((slot,i)=>{
+    if (slot) { if (actual[i]) hit++; else missing++; }
+    else if (actual[i]) excess++;
+  });
+  return {hit,missing,excess,iou:hit/(hit+missing+excess || 1)};
+}
+
+export function measurements(cells, refs, truthCells) {
+  const masks=refs.map((ref,i)=>{
+    const target=registered(ref,views[i]);
+    const projected=renderView(cells,views[i]);
+    return {...compare([target.slots,projected],target.clipped), clipped:target.clipped,
+            target:target.slots,projected,enabled:ref.enabled};
+  });
+  const active=masks.filter(m=>m.enabled);
+  const sum=field=>active.reduce((n,m)=>n+m[field],0);
+  const hit=sum('hit'), missing=sum('missing'), excess=sum('excess');
+  const occupancy = input => {
+    const occupied = new Uint8Array(size[0]*size[1]*size[2]);
+    for (const c of input) occupied[key(c)] = 1;
+    return occupied;
+  };
+  const volume = truthCells && !refs.some(r=>r.custom)
+    ? compare([occupancy(truthCells),occupancy(cells)]) : null;
+  return {masks,hit,missing,excess,clipped:sum('clipped'),iou:hit/(hit+missing+excess || 1),volume};
+}
+
+export function materialize(doc) {
+  if (!doc.edits.size) return doc.base;
+  const result=doc.base.filter(c=>!doc.edits.has(key(c)));
+  for (const cell of doc.edits.values()) if (cell[3]) result.push(cell);
+  return result.sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+}
+
+export function editCell(doc,point,slot) {
+  if (doc.blocked || point.length!==3 || !inside(point) || !Number.isInteger(slot) || slot<0 || slot>=alphabet.length) return doc;
+  const id=key(point);
+  const original=doc.base.find(c=>key(c)===id)?.[3] ?? 0;
+  const current=doc.edits.get(id)?.[3] ?? original;
+  if (current===slot) return doc;
+  const edits=new Map(doc.edits);
+  if (original===slot) edits.delete(id);
+  else edits.set(id,[...point,slot]);
+  return {...doc,edits};
+}
+
+export async function rebuild(previous,refs,solve,reset=false) {
+  const input=requestFor(refs);
+  let cells=[];
+  if (input.views.every(v=>Object.keys(v.legend).length)) {
+    const result=await solve(input);
+    if (result.error) throw Error(result.error);
+    cells=result.cells;
+  }
+  if (!cells.length) {
+    if (!previous) throw Error('The starting references have no intersection.');
+    return {...previous,refs,blocked:true};
+  }
+  const candidate={refs,base:cells,edits:reset || !previous ? new Map() : previous.edits,blocked:false};
+  if (previous && !materialize(candidate).length) return {...previous,refs,blocked:true};
+  return candidate;
+}
+
+export function history(state,action) {
+  const {past,present,future}=state;
+  if (action==='undo') return past.length ? {past:past.slice(0,-1),present:past.at(-1),future:[present,...future]} : state;
+  if (action==='redo') return future.length ? {past:[...past,present],present:future[0],future:future.slice(1)} : state;
+  const next=typeof action==='function' ? action(present) : action;
+  if (next===present) return state;
+  return {past:present?[...past.slice(-63),present]:[],present:next,future:[]};
+}

@@ -1,0 +1,12 @@
+{
+  "views": [
+    { "view": "front", "rows": ["x...", "xx..", "xxxx"] },
+    { "view": "left",  "rows": ["x..", "xx.", "xxx"] },
+    { "view": "top",   "rows": ["..xx", ".xx.", "xxx."] }
+  ],
+  "size": [4, 3, 3],
+  "origin": [0, 0, 0],
+  "cellsPerPixel": 1,
+  "coverage": 0.5,
+  "palette": 7
+}

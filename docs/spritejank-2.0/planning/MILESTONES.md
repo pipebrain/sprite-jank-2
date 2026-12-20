@@ -1,0 +1,80 @@
+# Implementation status & evidence index
+
+**M0 and M1 Gates 0–1 passed on Dec 20.** Gate 2 is next. Evidence dates use UTC. See the [local setup](../README.md) and [full design](../SPRITEJANK_2_0_CODEX_HANDOFF.md) for the acceptance criteria.
+
+| Date in December 2026 | Target |
+| --- | --- |
+| 20–21 | Prepare an independent checkout, review v1 and Froxel code, download and verify the two public games. |
+| 22–23 | Two-day WASM time box. The network was available early, so the comparison started and passed on Dec 20. |
+| 24 | WASM selected for the tested kernel. Gate 0 completed early on Dec 20, including both native playback tests. |
+
+## M0 — audit and feasibility
+- [x] Confirmed the exact v1 revision, clean source and local branch. Established the [v1 regression baseline](../V1_AUDIT.md).
+- [x] Verified Froxel source and MIT notice, traced [kernel dependencies](../FROXEL_MODULES.md) and documented the [experiment](../FROXEL_SPIKE.md).
+- [x] Downloaded both public games and verified their published SHA-256 digests.
+- [x] Compared 60 native Froxel results with both host Rust and browser WASM. Recorded [dependencies, notices and decision](../FROXEL_SPIKE.md). The scope is registered row masks and integer palette slots.
+- [x] Audited [source and art](../PROVENANCE.md), defined the [frame contract](../GATE_0.md) and exercised both packaging paths. Native game checks are tracked separately.
+- [x] Tested standalone and static browser output. Recorded the [feature matrix and static layout](../GATE_0.md#feature-decisions-and-static-layout).
+
+## M1 — first vertical slice (§7)
+- [x] Gate 0 — integration audit and independent playback
+  - [x] Repeated the v1 baseline and completed the [architecture decision](../GATE_0.md).
+  - [x] [Browser export](../../../prototypes/gate0/README.md) from one original asset. Both packages passed independent readback. Native Doom smoke passed.
+  - [x] [Native FLARE 1.15 overlay playback](../../../prototypes/gate0/FLARE.md#playback-evidence). Eight movement headings and isolated main-hand removal passed.
+- [x] Gate 1 — [Kestrel reconstruction and correction](../../../prototypes/gate1/README.md)
+  - [x] Generated original 45-cell humanoid, three PNGs and separate evaluation volume. Verified mask and 3D scores independently.
+  - [x] Corrected a shifted image, excluded a view, edited a mask and safely handled a zero intersection.
+  - [x] Tested voxel addition, removal, paint, undo and redo with mouse and emulated touch. Verified offline launch and JSON output.
+- [ ] Gate 2: assisted part separation/rig, minimal looping clip.
+- [ ] Gate 3: persistent posed cell edit, undo, head/armour/equipment swap.
+- [ ] Gate 4: two projections, render passes, resolution presets, rigged GLB, portable archive and offline static demo.
+- [ ] Gate 5: same asset revision in both Doom and FLARE; native runtime smoke in each, JSON-only new generic profile, immutable core/adapter contract and round-trip reproducibility.
+- [ ] Document complete §7 acceptance checklist; distinguish all missing/fallback frames and failed/blocked runtime tests.
+
+## M2 — public POC (§8.4)
+- [ ] freedoom-character
+- [ ] freedoom-item
+- [ ] freedoom-fp-weapon
+- [ ] freedoom-light-fixture
+- [ ] flare-character
+- [ ] flare-equipment
+- [ ] flare-item
+- [ ] flare-tree
+- [ ] original-cross-engine
+
+For every demo include raw sources, prepared editable project, appropriate rigs/clips or rigless data, export profiles, original/source license and credits, relevant native output/tests, reset and download. Verify no key or image generator necessary, both public runtime adapters and Pages-ready static build. Do not publish without authorization.
+
+## After M1/M2 (per handoff)
+- [ ] Stage remaining SpriteStack-inspired editor/rendering functionality: slice/surface/projection editing, VOX/slices, independent palettes, object transforms/library, optional lighting and render controls.
+- [ ] M3: more robust assisted motion reference fitting, conditioning manifest, investigate D2-classic with original-art fixtures.
+- [ ] M4: optional approval-gated synthesis and enhanced export; browser playtest only if feasible/licensed.
+- [ ] Other later work remains as described in §9; cinematic animation stays in Blender.
+
+## Evidence log
+
+| Date | Check or command | Source/runtime version | Result | Evidence or blocker |
+|---|---|---|---|---|
+| 2026-12-19 | Design package prepared | handoff revision 3 | PASS | Full handoff copied byte-for-byte; no implementation or runtime tests performed. |
+| 2026-12-20 | Local clone, original status, independent branch and git fsck --full | SpriteJank 663075b | PASS | Original main clean, no remote in the new checkout. Removed macOS sidecars from new Git pack and refs directories to resolve false index errors. |
+| 2026-12-20 | Isolated Python suite and production rebuild | Python 3.12.16, Vite 6.4.6, Node 26.14.0 | PASS | 14 passed. One personal-project test deliberately excluded. All static files reproduced. |
+| 2026-12-20 | Synthetic CLI and browser archive round trips | Chromium 141.0.7390.37, Playwright 1.63.0 | PASS | Both Vanilla and ID24 test PWADs byte-identical within each path after full and compact reloads. Browser used no network after startup. |
+| 2026-12-20 | Short IN strip and direction tests | v1 | FINDING | Five supplied poses can produce six entries with no fallback warning. Eight-direction naming differs between Python and JS. See the baseline for details. |
+| 2026-12-20 | Compare source files against pinned Git objects | Froxel 0.8.0 dfefdb6 | PASS | 935 blobs verified, including all of src and tests. |
+| 2026-12-20 | Initial offline Cargo metadata | Rust 1.100.1 | RESOLVED | First missing index entry was candle-core. Retrieved the registry metadata and 137 missing native packages in an isolated Cargo home. CLIP stayed disabled. |
+| 2026-12-20 | Verify ZIP, parse IWAD, run unmodified DEMO1 headless | Freedoom 0.13.0, Chocolate Doom 3.1.1 | PASS | SHA-256 matched, 3,610 IWAD entries. Timed demo completed 2,664 ticks. Ordinary playback exited 0 after disabling the end screen. No actor replacement tested. |
+| 2026-12-20 | Review [FLARE source and layer order](../FLARE_AUDIT.md) | Game and engine 1.15 | REVIEWED | Eight map directions and eight movement samples. Isometric screen headings mapped separately. |
+| 2026-12-20 | Verify [Mac release](../FLARE_AUDIT.md) and inspect unmounted file catalog | FLARE 1.15 | PASS | All 613,645,376 bytes verified. Campaign settings and 722 campaign files present. |
+| 2026-12-20 | Locked offline native build and silhouette tests | Froxel 0.8.0 dfefdb6, Rust 1.100.1 | PASS | 32 selected upstream tests passed. Headless MCP supplied [10 named](../../../prototypes/froxel-wasm/evidence/reference.json) and [50 seeded](../../../prototypes/froxel-wasm/evidence/sweep.json) results. |
+| 2026-12-20 | Host comparison and release WASM build | wasm-bindgen 0.2.130, Vite 6.4.6 | PASS | Five unit tests, format and Clippy checks. All 60 cases matched. [Lab and reproduction steps](../../../prototypes/froxel-wasm/README.md). |
+| 2026-12-20 | [Offline worker and standalone file](../../../prototypes/froxel-wasm/evidence/browser.json) | Apple M2, Chromium 141.0.7390.37 | PASS | 60 exact matches. 30 warm repeats per named case, no further network requests. Standalone HTML started offline and passed all ten interactive cases. Only the worker reconstruction subset was tested. |
+| 2026-12-20 | Repeat v1 regression suite, static rebuild and Chromium reloads | v1 663075b | PASS | 14 passed, one personal-project test deselected. Identical tracked build. Both archive reloads reproduced both engine hashes. |
+| 2026-12-20 | [Provenance inventory](../PROVENANCE.md) | v1, Freedoom 0.13.0, FLARE 1.15, Froxel 0.8.0 | REVIEWED | 43 file hashes plus palette extraction verified. Legacy branding and notice questions recorded. |
+| 2026-12-20 | [Frame contract suite](../../../prototypes/gate0/qa/contract.test.js) | Node 26.14.0 | PASS | 13 tests. Frozen manifest, 384 pass hashes, independent buffers, no adapter imports in core, strict errors, recolour and regeneration. |
+| 2026-12-20 | [Beacon Courier offline export](../../../prototypes/gate0/evidence/browser.json) | Chromium 141.0.7390.37 | PASS | Static subpath and portable file produced identical ZIPs. No further network requests. |
+| 2026-12-20 | [Browser archive readback](../../../prototypes/gate0/evidence/readback.json) | Chocolate Doom 3.1.1 and FLARE 1.15 formats | PASS | 48 unique SKEL patches. All 64 FLARE composites exact. Stock Doom states and 208 held FLARE poses disclosed. |
+| 2026-12-20 | Native MAP01 with browser PWAD | Chocolate Doom 3.1.1, Freedoom Phase 2 | PASS | Demo played 60 tics, exit 0. Confirmed actor turned and moved. Attack uses stock art. |
+| 2026-12-20 | Native Empyrean overlay | FLARE 1.15 macOS | PASS | Accepted GPL v3 with authorization. Ran a temporary copy with local SDL frameworks. Corrected 45° rotation and verified all eight directions and equipment switching in Arrival. |
+| 2026-12-20 | [Native equipment comparison](../../../prototypes/gate0/evidence/flare-runtime.json) | FLARE 1.15 SDL software renderer | PASS | Stock, equipped, dagger removed and restored. All 2,666 body pixels matched. Only 238 beacon pixels changed within the actor tile. No new errors relative to stock. |
+| 2026-12-20 | [Kestrel model tests](../../../prototypes/gate1/qa/model.test.js) | Node 26 | PASS | Eleven tests cover the fixture, registration, intersection, scoring, corrections, conflicts and history. |
+| 2026-12-20 | [Gate 1 reconstruction](../../../prototypes/gate1/evidence/browser.json) | WASM, Chromium 141 | PASS | 8,321 assigned colours verified. All 1,615 mask pixels matched. 84.20% volume IoU. Correcting the 3 px shift restored the exact cell hash. Static and portable results matched. |
+| 2026-12-20 | [Gate 1 editing](../../../prototypes/gate1/evidence/viewport.json) | Mouse and emulated touch | PASS | Picked the same voxel in both layouts. Add, paint, erase, history, orbit, zoom and camera reset verified. No physical device test. |

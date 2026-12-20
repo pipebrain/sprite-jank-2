@@ -1,0 +1,221 @@
+{
+  "timestamp": "2026-12-20T12:19:51.218Z",
+  "chromium": "141.0.7390.37",
+  "desktop": {
+    "width": 1440,
+    "height": 900
+  },
+  "mobile": {
+    "width": 390,
+    "height": 844
+  },
+  "nestedPath": "/SpriteJank/reconstruction/",
+  "requests": [
+    "index.html",
+    "assets/index-YLRopitp.js",
+    "assets/index-BW8PLO7e.css",
+    "assets/worker-BzDkHSfj.js",
+    "assets/carve_bg-DF_Sj0SY.wasm"
+  ],
+  "networkAfterLoad": 0,
+  "portable": {
+    "offlineFromStart": true,
+    "requests": [],
+    "bytes": 616923,
+    "sha256": "2702f24e8a3d0e4ec1302ea4c8316d44026e5c500b4792f8d9ca86c1a64544c2"
+  },
+  "identicalResults": true,
+  "truthVoxels": 7006,
+  "clean": {
+    "voxels": 8321,
+    "verifiedSlotCount": 8321,
+    "cellsSha256": "011a46c8af27db1806391826bb4d7691cfb0ef83ef1ce51786f3a712139aee51",
+    "masks": [
+      {
+        "view": "front",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 764,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      },
+      {
+        "view": "left",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 469,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      },
+      {
+        "view": "top",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 382,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      }
+    ],
+    "missing": 0,
+    "excess": 0,
+    "maskIoU": 1,
+    "volume": {
+      "hit": 7006,
+      "missing": 0,
+      "excess": 1315,
+      "iou": 0.841966109842567
+    }
+  },
+  "cleanDownloadSha256": "97fe39902acf2329e4b2d7289c04208bc2d06196d45923c304ad4c72ae873417",
+  "shifted": {
+    "voxels": 7789,
+    "verifiedSlotCount": 7789,
+    "cellsSha256": "c6209998690f49f4aaef082dcfd2f6ceea5dafb5ceb8eb316fab1c97ed1594fc",
+    "masks": [
+      {
+        "view": "front",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 722,
+        "missing": 42,
+        "excess": 0,
+        "iou": 0.9450261780104712
+      },
+      {
+        "view": "left",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 462,
+        "missing": 7,
+        "excess": 0,
+        "iou": 0.9850746268656716
+      },
+      {
+        "view": "top",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 382,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      }
+    ],
+    "missing": 49,
+    "excess": 0,
+    "maskIoU": 0.9696594427244583,
+    "volume": {
+      "hit": 5938,
+      "missing": 1068,
+      "excess": 1851,
+      "iou": 0.6704301682285199
+    }
+  },
+  "excluded": {
+    "voxels": 10479,
+    "verifiedSlotCount": 10479,
+    "cellsSha256": "baa7f4ed756aa02d5944b6c1d4881b30ab9c555be21f212ec4bb903df60346f5",
+    "masks": [
+      {
+        "view": "front",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 764,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      },
+      {
+        "view": "left",
+        "enabled": false,
+        "clipped": 0,
+        "hit": 462,
+        "missing": 7,
+        "excess": 256,
+        "iou": 0.6372413793103449
+      },
+      {
+        "view": "top",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 382,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      }
+    ],
+    "missing": 0,
+    "excess": 0,
+    "maskIoU": 1,
+    "volume": {
+      "hit": 7006,
+      "missing": 0,
+      "excess": 3473,
+      "iou": 0.6685752457295544
+    }
+  },
+  "alignedCellsSha256": "011a46c8af27db1806391826bb4d7691cfb0ef83ef1ce51786f3a712139aee51",
+  "guard": {
+    "offsetX": 32,
+    "previousCountPreserved": true,
+    "editingAndExportBlocked": true
+  },
+  "imports": [
+    "front.png",
+    "left.png"
+  ],
+  "oversizeRejected": true,
+  "importedVolumeHidden": true,
+  "clearedFrontPixel": [
+    1,
+    24
+  ],
+  "edited": {
+    "voxels": 8313,
+    "verifiedSlotCount": 8313,
+    "cellsSha256": "434cc476b0753017ffed74c695a070a225448379dbe949ff5d607e5a018317df",
+    "masks": [
+      {
+        "view": "front",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 763,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      },
+      {
+        "view": "left",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 469,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      },
+      {
+        "view": "top",
+        "enabled": true,
+        "clipped": 0,
+        "hit": 382,
+        "missing": 0,
+        "excess": 0,
+        "iou": 1
+      }
+    ],
+    "missing": 0,
+    "excess": 0,
+    "maskIoU": 1,
+    "volume": {
+      "hit": 6999,
+      "missing": 7,
+      "excess": 1314,
+      "iou": 0.8412259615384615
+    }
+  },
+  "strokeHistory": true,
+  "documentHistory": true,
+  "notices": true
+}

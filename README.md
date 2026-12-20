@@ -14,6 +14,8 @@
 
 ---
 
+**SpriteJank 2.0 development** — See the [audit, local QA setup and milestone decisions](docs/spritejank-2.0/README.md). The guide below describes the v1 baseline.
+
 **SpriteJank** is an interactive local web studio and Python CLI that takes raw 2D monster turnaround strips (generated via Gemini Nano Banana or uploaded manually), strips away fake checkerboards and matte halos, quantizes every pixel to Doom II's authentic 256-color `PLAYPAL`, lets you hand-tune lumps in a built-in indexed pixel editor, and compiles ready-to-play `.WAD` + `DEHACKED` packages—complete with an embedded `MAP01` octagon test arena.
 
 ## Highlights

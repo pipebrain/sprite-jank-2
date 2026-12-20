@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-12-20T11:59:18.479Z",
+  "chromium": "141.0.7390.37",
+  "requests": [
+    "index.html",
+    "assets/index-BSSP1DNL.js",
+    "assets/index-DS7LJs9d.css"
+  ],
+  "afterLoadRequests": 0,
+  "standaloneOffline": true,
+  "identicalDownloads": true,
+  "revision": "7e82dd7658da3d26a889d904c6b59d7fabcc263606b0e3afb417ead4384c1aa4",
+  "profileRevision": "13a5baeacef5888937487d1f5e46d451f8db396d527c20dba03859b5f50b17ea",
+  "frames": 128,
+  "distinctViewsPerProjection": 8,
+  "layerControls": true,
+  "manifestSha256": "df00b496f047b01a34d5b904ae4e58e0d5b88858a1611811339620b8b5eb5332",
+  "archiveSha256": "966638573ba987a196b18d805dea16ae6ad6b76e1b78058c57c249eecf231131",
+  "archiveBytes": 90538,
+  "portableSha256": "ff0ca8096db9642cfc7f5c6089cb2a3105fa676f0d0d9fb2b5ee9e26f488a127",
+  "portableBytes": 269182
+}

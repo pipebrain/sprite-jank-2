@@ -1,0 +1,378 @@
+import React,{useEffect,useMemo,useReducer,useRef,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {
+  Box, Undo2, Redo2, CircleHelp, Download, Layers, Plus, Minus, RotateCcw, Orbit, Paintbrush, Eraser,
+  Grid3X3, Maximize2, Minimize2, Eye, EyeOff, Upload, X, Pencil, FlaskConical,
+  SlidersHorizontal, Mouse, ChevronRight, TriangleAlert, Check, Focus, ScanLine, Info, FileImage,
+} from 'lucide-react';
+import {palette, names, notices, truth, references} from './generated.js';
+import {measurements, rebuild, example, history, editCell, materialize, views, rgba, size} from './model.js';
+import {startEngine,decodeExamples,decodePNG} from './runtime.js';
+import {createViewport} from './viewport.js';
+import './style.css';
+
+const fmt=n=>n.toLocaleString('en-US');
+const pct=v=>v===1 ? '100%' : v===0 ? '0%' : (v>0.999 ? '>99.9%' : (100*v).toFixed(1)+'%');
+const tools=[
+  ['orbit',Orbit,'Orbit','1'],['add',Plus,'Add','2'],['erase',Eraser,'Erase','3'],['paint',Paintbrush,'Paint','4']
+];
+const toolHelp={orbit:'Drag to orbit',add:'Click a face to add',erase:'Click a voxel to erase',paint:'Click a voxel to paint'};
+function save(name,content,type='application/json') {
+  const a=document.createElement('a');
+  const url=typeof content==='string' && content.startsWith('data:image/png;') ? content :
+    URL.createObjectURL(new Blob([content],{type}));
+  a.download=name; a.href=url; a.click();
+  if (url.startsWith('blob:')) setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function readTruth() {
+  const bytes=Uint8Array.from(atob(truth),s=>s.charCodeAt(0)), cells=[];
+  for (let i=0;i<bytes.length;i+=4) cells.push(Array.from(bytes.subarray(i,i+4)));
+  return cells;
+}
+function Logo(){
+  return <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M16 1 30 8.5 16 16 2 8.5Z" fill="#ffb36f"/>
+    <path d="M2 11 15 18v13L2 24Z" fill="#ff762b"/>
+    <path d="m17 18 13-7v6.2l-6.5 3.5v6.7L17 31Z" fill="#ff9147"/>
+  </svg>;
+}
+function IconButton({icon:Icon,label,active,...props}) {
+  return <button type="button" className={'icon'+(active?' on':'')} aria-label={label} title={label} {...props}><Icon size={17}/></button>;
+}
+function Bitmap({slots,view,marked,className='',...props}) {
+  const ref=useRef();
+  useEffect(()=>{
+    const data=rgba(slots,palette);
+    if (marked) slots.forEach((s,k)=>{
+      const projected=marked[k];
+      if (s && !projected) data.set([255,75,112,255],k*4);
+      if (!s && projected) data.set([86,217,255,255],k*4);
+    });
+    ref.current.getContext('2d').putImageData(new ImageData(data,view.width,view.height),0,0);
+  },[slots,view,marked]);
+  return <canvas ref={ref} width={view.width} height={view.height} className={'bitmap '+className}
+    style={{aspectRatio:view.width+'/'+view.height}} {...props}/>;
+}
+function Palette({slot,choose}) {
+  return <div className="palette" aria-label="Kestrel palette">
+    {palette.slice(1).map((color,i)=><button key={i} style={{backgroundColor:color}}
+      title={names[i+1]+' · '+color} aria-label={'Use '+names[i+1]} aria-pressed={slot===i+1}
+      onClick={()=>choose(i+1)}/>)}
+  </div>;
+}
+function Dialog({title,dismiss,children}) {
+  const ref=useRef();
+  useEffect(()=>{const el=ref.current;el.showModal();return ()=>el.close();},[]);
+  return <dialog ref={ref} onCancel={e=>{e.preventDefault();dismiss();}} aria-label={title}>
+    <header><h2>{title}</h2><IconButton icon={X} label="Close" onClick={dismiss}/></header>
+    {children}
+  </dialog>;
+}
+function MaskEditor({source,view,dismiss,apply,slot:initial}) {
+  const [slot,setSlot]=useState(initial), [erase,setErase]=useState(false);
+  const [stack,dispatch]=useReducer(history,{past:[],present:source.slots,future:[]});
+  const draft=useRef(), previous=useRef(), [live,setLive]=useState(null);
+  function draw(e) {
+    if (!draft.current) return;
+    const r=e.currentTarget.getBoundingClientRect();
+    const x=Math.floor((e.clientX-r.left)*source.width/r.width);
+    const y=Math.floor((e.clientY-r.top)*source.height/r.height);
+    if (x<0||y<0||x>=source.width||y>=source.height) { previous.current=null; return; }
+    // Fill intervening raster cells even if a quick pointer stroke skips pixels.
+    const [px,py]=previous.current||[x,y], dx=x-px, dy=y-py;
+    previous.current=[x,y];
+    const count=Math.max(1,Math.abs(dx),Math.abs(dy)), s=erase?0:slot;
+    for(let n=1;n<=count;n++) {
+      const u=Math.round(px+n*dx/count), v=Math.round(py+n*dy/count);
+      draft.current[v*source.width+u]=s;
+    }
+    setLive(draft.current.slice());
+  }
+  function finish(){
+    if (!draft.current) return;
+    if (draft.current.some((v,i)=>v!==stack.present[i])) dispatch(draft.current);
+    draft.current=null; previous.current=null; setLive(null);
+  }
+  return <Dialog title={'Edit '+view.label.toLowerCase()+' mask'} dismiss={dismiss}>
+    <div className="masktools">
+      <IconButton label="Fill pixel" icon={Paintbrush} active={!erase} onClick={()=>setErase(false)}/>
+      <IconButton label="Clear pixel" icon={Eraser} active={erase} onClick={()=>setErase(true)}/>
+      <span className="sep"/>
+      <IconButton label="Undo stroke" icon={Undo2} disabled={!stack.past.length} onClick={()=>dispatch('undo')}/>
+      <IconButton label="Redo stroke" icon={Redo2} disabled={!stack.future.length} onClick={()=>dispatch('redo')}/>
+      <small>{source.width} × {source.height} px</small>
+    </div>
+    <div className="drawwell checker"><div className="maskframe" style={{'--w':source.width,'--h':source.height}}>
+      <Bitmap view={source} slots={live||stack.present} aria-label="Mask pixels"
+      onPointerDown={e=>{if(e.isPrimary){e.currentTarget.setPointerCapture(e.pointerId);draft.current=stack.present.slice();draw(e);}}}
+      onPointerMove={e=>{if(e.isPrimary)draw(e);}} onLostPointerCapture={finish}/></div></div>
+    <Palette slot={erase?0:slot} choose={s=>{setSlot(s);setErase(false);}}/>
+    <footer><button onClick={dismiss}>Cancel</button><button className="primary" onClick={()=>apply(stack.present)}>Apply mask</button></footer>
+  </Dialog>;
+}
+function Importer({initial,dismiss,apply}) {
+  const [index,setIndex]=useState(initial), [error,setError]=useState(''), [reading,setReading]=useState(false);
+  const view=views[index];
+  return <Dialog title="Import reference" dismiss={dismiss}>
+    <div className="bodytext">
+      <label>Assign view<select value={index} disabled={reading} onChange={e=>{setIndex(+e.target.value);setError('');}}>
+        {views.map((v,i)=><option key={i} value={i}>{v.label} · {v.width} × {v.height} px</option>)}
+      </select></label>
+      <p>Choose a transparent PNG up to {view.width} × {view.height} pixels and 1 MB. Each pixel represents one voxel. Colours snap to the Kestrel palette. Alpha below 128 is empty.</p>
+      <label className="fileButton"><Upload size={18}/>Choose PNG
+        <input type="file" accept="image/png" disabled={reading} onChange={async e=>{
+          const file=e.target.files[0]; if(!file)return;
+          e.target.value='';setReading(true);
+          try {const ref=await decodePNG(file,index);apply(index,{...ref,custom:true,filename:file.name});}
+          catch(err){setError(err.message);setReading(false);}
+        }}/>
+      </label>
+      {error&&<p role="alert">{error}</p>}
+    </div>
+  </Dialog>;
+}
+function Help({dismiss}) {
+  return <Dialog title="Reconstruction guide" dismiss={dismiss}>
+    <div className="bodytext">
+      <h3>Start with three silhouettes</h3>
+      <p>Kestrel faces −Y. Front, side (+X) and top (+Z) intersect in a 32 × 20 × 48 grid. Each voxel takes its closest visible surface colour. Ties favour the first enabled view.</p>
+      <h3>Correct a reference</h3>
+      <p>Try the shifted side example. Raise X to move right or Y to move down. Pink marks missing pixels and cyan marks excess. Edit a mask or hide a view to relax the intersection. Changes rebuild automatically and keep voxel edits at their coordinates.</p>
+      <h3>Edit the model</h3>
+      <p>Drag to orbit and scroll to zoom. Keys 1–4 select orbit, add, erase or paint. Click a face to edit. Use ⌘/Ctrl Z to undo, Shift Z with the same modifier to redo. History keeps 64 steps in this session.</p>
+      <h3>Read the scores</h3>
+      <p>IoU divides overlap by the union. Silhouettes compare visible coverage, including missing pixels outside the grid. 3D occupancy compares filled cells to the hidden original, regardless of colour. Imported PNGs disable this comparison.</p>
+      <p>Export saves a JSON snapshot of the inputs, current cells and scores. Changes stay in memory until you close the page.</p>
+    </div>
+    <footer><button onClick={()=>save('NOTICES.txt',notices,'text/plain')}>Notices</button><button className="primary" onClick={dismiss}>Done</button></footer>
+  </Dialog>;
+}
+
+function Stepper({axis,value,set,limit}) {
+  const [draft,change]=useState(String(value));
+  useEffect(()=>change(String(value)),[value]);
+  const label='Offset '+axis;
+  const commit=()=>{
+    const next=Number(draft);
+    if (Number.isInteger(next) && Math.abs(next)<=limit && next!==value) set(next);
+    else change(String(value));
+  };
+  return <div className="stepper">
+    <span>{axis}</span>
+    <IconButton label={'Decrease '+axis} icon={Minus} disabled={value<=-limit} onClick={()=>set(value-1)}/>
+    <input type="text" inputMode="numeric" aria-label={label} value={draft}
+      onChange={e=>change(e.target.value)} onFocus={e=>e.target.select()} onBlur={commit}
+      onKeyDown={e=>{
+        if(e.key==='Enter')e.currentTarget.blur();
+        if(e.key==='Escape')change(String(value));
+        if(e.key==='ArrowUp' && value<limit)set(value+1);
+        if(e.key==='ArrowDown' && value>-limit)set(value-1);
+      }}/>
+    <IconButton label={'Increase '+axis} icon={Plus} disabled={value>=limit} onClick={()=>set(value+1)}/>
+  </div>;
+}
+
+function Inspect({report,active,source,update,show,blocked}){
+  const view=views[active], issue=report.missing+report.excess>0;
+  return <>
+    <section className="alignment">
+      <div className="heading"><h2><SlidersHorizontal/>Alignment</h2>
+        <IconButton label="Reset offsets" icon={RotateCcw} disabled={!source.x&&!source.y}
+          onClick={()=>update({x:0,y:0})}/></div>
+      <div className="spread"><span>{view.label} offset</span><small>PX</small></div>
+      <div className="offsets">
+        <Stepper axis="X" value={source.x} limit={view.width} set={x=>update({x})}/>
+        <Stepper axis="Y" value={source.y} limit={view.height} set={y=>update({y})}/>
+      </div>
+      <div className="maskactions">
+        <button className="secondary" onClick={()=>show('mask')}><Pencil/>Edit mask</button>
+        <button className="secondary" title={'Download original '+view.label.toLowerCase()+' example PNG'}
+          aria-label={'Download '+view.label+' example PNG'} onClick={()=>save('kestrel-'+view.label.toLowerCase()+'.png',references[active])}><FileImage/></button>
+      </div>
+      {source.filename&&<div className="filename" title={source.filename}>{source.filename}</div>}
+    </section>
+    <section className="scores">
+      <div className="heading"><h2><ScanLine/>Silhouettes</h2>
+        <IconButton icon={Info} label="How scores work" onClick={()=>show('help')}/></div>
+      <div className={'summary'+(issue?' warn':'')}>
+        <div className="spread"><span>Mask IoU</span><strong>{pct(report.iou)}</strong></div>
+        <div className="meter"><i style={{width:report.iou*100+'%'}}/></div>
+      </div>
+      <table aria-label="Silhouette scores">
+        <thead><tr><th>View</th><th>IoU</th><th>Missing</th><th>Extra</th></tr></thead>
+        <tbody>{report.masks.map((m,i)=><tr key={i} className={m.enabled?'':'excluded'}>
+          <td>{views[i].label}</td><td>{pct(m.iou)}</td><td className={m.missing?'lost':''}>{m.missing}</td>
+          <td className={m.excess?'added':''}>{m.excess}</td>
+        </tr>)}</tbody>
+      </table>
+      {blocked?<div className="warning" role="alert">No shared voxels. Showing the previous model. Adjust the offsets or exclude the conflicting view.</div>
+        :issue?<div className="warning" role="status">{report.clipped>0?report.clipped+' pixels outside the grid. ':''}
+          {source.shifted && source.enabled && source.y!==3?'Align the shifted side by setting Y to +3.':'Pink shows missing pixels. Cyan shows extra pixels.'}</div>
+        :<div className="good"><Check/>All active masks match</div>}
+    </section>
+    <section className="volume">
+      <h2><Box/>3D occupancy</h2>
+      {report.volume?<><div className="summary">
+        <div className="spread"><span>Volume IoU</span><strong>{pct(report.volume.iou)}</strong></div>
+        <div className="meter"><i style={{width:report.volume.iou*100+'%'}}/></div>
+      </div>
+      <div className="counts"><span>Missing <b>{fmt(report.volume.missing)}</b></span>
+        <span>Extra <b>{fmt(report.volume.excess)}</b></span></div>
+      <p>Compared with the {fmt(report.volume.hit+report.volume.missing)} voxels in the original model.</p></>:
+        <p>The original volume is unknown for imported images.</p>}
+    </section>
+  </>;
+}
+
+function Scene({cells,edit,tool,selectTool,slot,choose,expanded,toggleFull,blocked}) {
+  const surface=useRef(), renderer=useRef(), current=useRef(edit), label=useRef();
+  const [grid,setGrid]=useState(true);
+  current.current=edit;
+  useEffect(()=>{
+    const instance=createViewport(surface.current,(xyz,s)=>current.current(xyz,s),xyz=>{
+      if (label.current) label.current.textContent=xyz?'X '+xyz[0]+'   Y '+xyz[1]+'   Z '+xyz[2]:'';
+    });
+    renderer.current=instance;
+    return ()=>instance.destroy();
+  },[]);
+  useEffect(()=>renderer.current.setCells(cells,palette),[cells]);
+  useEffect(()=>renderer.current.setTool(blocked?'orbit':tool,slot),[tool,slot,blocked]);
+  useEffect(()=>renderer.current.setGrid(grid),[grid]);
+  return <section className="scene" aria-label="Voxel editor">
+    <canvas className="space" ref={surface} aria-label="Kestrel voxel model" tabIndex="0"/>
+    <div className="rail">
+      <div className="dock tools" aria-label="Voxel tools">
+        {tools.map(([t,Icon,name,num])=><button key={t} aria-label={name} title={name+' ('+num+')'}
+            aria-pressed={tool===t} disabled={blocked && t!=='orbit'} onClick={()=>selectTool(t)}><Icon/><span>{name}</span></button>)}
+      </div>
+    </div>
+    <div className="dock camera">
+      <IconButton icon={expanded?Minimize2:Maximize2} active={expanded} label={expanded?'Restore panels':'Expand viewport'} onClick={toggleFull}/>
+      <IconButton icon={Grid3X3} active={grid} label="Toggle grid" aria-pressed={grid} onClick={()=>setGrid(!grid)}/>
+      <IconButton icon={Focus} label="Reset camera" onClick={()=>renderer.current.reset()}/>
+      <i/>
+      <IconButton icon={Plus} label="Zoom in" onClick={()=>renderer.current.zoom(1)}/>
+      <IconButton icon={Minus} label="Zoom out" onClick={()=>renderer.current.zoom(-1)}/>
+    </div>
+    {blocked&&<div className="stale"><TriangleAlert/>No intersection · Previous model</div>}
+    <div className="position" ref={label}/>
+    <div className="colourbar">
+      <div className="dock"><Palette slot={slot} choose={choose}/></div>
+      <div className="hint"><Mouse/>{blocked?'Drag to orbit':toolHelp[tool]}<span>·</span>Scroll to zoom</div>
+    </div>
+  </section>;
+}
+
+function Studio({initial,pristine,solve}) {
+  const [stack,dispatch]=useReducer(history,{past:[],present:initial,future:[]});
+  const doc=stack.present;
+  const [active,pick]=useState(0), [slot,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
+  const [expanded,expand]=useState(false), [modal,show]=useState(null), [error,setError]=useState('');
+  const [busy,setBusy]=useState(false), busyRef=useRef(false);
+  const cells=useMemo(()=>materialize(doc),[doc]);
+  const truthCells=useMemo(readTruth,[]);
+  const report=useMemo(()=>measurements(cells,doc.refs,truthCells),[cells,doc.refs,truthCells]);
+  const source=doc.refs[active], enabled=doc.refs.filter(r=>r.enabled).length;
+  const shifted=doc.refs.some(r=>r.shifted);
+  const dismiss=()=>show(null);
+  function historyStep(dir){if(!busyRef.current){dispatch(dir);setError('');}}
+  async function build(refs,reset=false) {
+    if(busyRef.current) return;
+    busyRef.current=true;setBusy(true);setError('');
+    try {dispatch(await rebuild(doc,refs,solve,reset));}
+    catch(err){setError(err.message);}
+    finally {busyRef.current=false;setBusy(false);}
+  }
+  function update(changes,index=active){
+    return build(doc.refs.map((r,i)=>i===index?{...r,...changes}:r));
+  }
+  function loadExample(shift) {
+    pick(shift?1:0);selectTool('orbit');build(example(pristine,shift),true);
+  }
+  function choose(s){setSlot(s);if(tool!=='add'&&!doc.blocked) selectTool('paint');}
+  function exportModel(){
+    const masks=report.masks.map(({projected,target,...metrics},i)=>({view:views[i].view,...metrics}));
+    const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots)}));
+    save('Kestrel.json',JSON.stringify({version:1,name:'Kestrel',size,palette,names,refs,cells,
+      edits:[...doc.edits.values()],metrics:{masks,volume:report.volume}},null,0)+'\n');
+  }
+  useEffect(()=>{
+    function keyboard(e) {
+      if (modal || e.target.closest('input,select,textarea')) return;
+      if (e.key==='Escape') {expand(false);selectTool('orbit');return;}
+      if (e.metaKey || e.ctrlKey) {
+        if (['z','y'].includes(e.key.toLowerCase())) {
+          e.preventDefault();historyStep(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo');
+        }
+        return;
+      }
+      if(!doc.blocked && /^[1-4]$/.test(e.key)) selectTool(tools[+e.key-1][0]);
+      if(e.key==='?') show('help');
+    }
+    window.addEventListener('keydown',keyboard);
+    return ()=>window.removeEventListener('keydown',keyboard);
+  },[modal,doc.blocked]);
+  return <main className={expanded?'full':''} aria-busy={busy}>
+    <header className="topbar">
+      <div className="brand"><Logo/>SpriteJank</div>
+      <div className="crumb"><Box/>Kestrel <ChevronRight/><span>Reconstruction</span></div>
+      <nav>
+        <IconButton icon={Undo2} label="Undo" disabled={!stack.past.length||busy} onClick={()=>historyStep('undo')}/>
+        <IconButton icon={Redo2} label="Redo" disabled={!stack.future.length||busy} onClick={()=>historyStep('redo')}/>
+        <span className="sep"/>
+        <IconButton icon={CircleHelp} label="Help" onClick={()=>show('help')}/>
+        <button className="primary" onClick={exportModel} disabled={doc.blocked||busy} title="Export JSON snapshot"><Download/>Export<span> JSON</span></button>
+      </nav>
+    </header>
+    <aside className="refs">
+      <div className="heading"><h2><Layers/>References</h2>
+        <IconButton icon={Upload} label="Import PNG" onClick={()=>show('import')}/></div>
+      <div className="previews">
+        {doc.refs.map((ref,i)=>{
+          const view=views[i], measure=report.masks[i];
+          const on=active===i;
+          return <div className={'preview checker'+(on?' selected':'')+(ref.enabled?'':' muted')} key={i}>
+            <button className="previewbutton" aria-label={'Select '+view.label} aria-pressed={on} onClick={()=>pick(i)}>
+              <span className="name">{view.label}</span>
+              <div className="raster"><Bitmap view={view} slots={measure.target} marked={ref.enabled?measure.projected:null}/></div>
+              <span className="dimensions">{view.width} × {view.height}</span>
+            </button>
+            <IconButton icon={ref.enabled?Eye:EyeOff} label={(ref.enabled?'Exclude ':'Include ')+view.label}
+              disabled={ref.enabled && enabled<=2} onClick={()=>{pick(i);update({enabled:!ref.enabled},i);}}/>
+          </div>;
+        })}
+      </div>
+      <button className="secondary example" disabled={busy} onClick={()=>loadExample(!shifted)}>
+        {shifted?<RotateCcw/>:<FlaskConical/>}{shifted?'Restore clean example':'Try shifted side'}</button>
+      {!shifted && (doc.refs.some(r=>r.custom||r.modified||r.x||r.y||!r.enabled)||doc.edits.size>0) &&
+        <button className="reset" onClick={()=>loadExample(false)}>Reset example</button>}
+    </aside>
+    <Scene cells={cells} edit={(xyz,s)=>{if(!busyRef.current)dispatch(d=>editCell(d,xyz,s));}}
+      tool={doc.blocked?'orbit':tool} selectTool={selectTool} slot={slot} choose={choose} expanded={expanded}
+      toggleFull={()=>expand(!expanded)} blocked={doc.blocked}/>
+    <aside className="inspector">
+      <Inspect report={report} source={source} active={active} update={update} show={show} blocked={doc.blocked}/>
+    </aside>
+    <footer className="status">
+      <span className={doc.blocked?'problem':''}><i/>{busy?'Rebuilding…':doc.blocked?'Check alignment':'WASM ready'}</span>
+      <span>{size.join(' × ')}</span><span data-testid="count">{fmt(cells.length)} voxels</span>
+      <span className="edits">{doc.edits.size} edited</span>
+      <button onClick={()=>save('NOTICES.txt',notices,'text/plain')}>Notices</button>
+    </footer>
+    {error&&<div role="alert" className="toast">{error}<IconButton icon={X} label="Dismiss" onClick={()=>setError('')}/></div>}
+    {modal==='help'&&<Help dismiss={dismiss}/>}
+    {modal==='import'&&<Importer initial={active} dismiss={dismiss} apply={(i,r)=>{dismiss();pick(i);update({...r,shifted:false,modified:false},i);}}/>}
+    {modal==='mask'&&<MaskEditor source={source} view={views[active]} slot={slot} dismiss={dismiss}
+      apply={slots=>{dismiss();update({slots,modified:true,enabled:true});}}/>}
+  </main>;
+}
+
+const root=createRoot(document.getElementById('root'));
+async function launch(){
+  const engine=startEngine();
+  const [pristine]=await Promise.all([decodeExamples(),engine.ready]);
+  const initial=await rebuild(null,example(pristine),engine.solve);
+  root.render(<Studio initial={initial} pristine={pristine} solve={engine.solve}/>);
+}
+root.render(<div className="loading"><Logo/>Reconstructing Kestrel…</div>);
+launch().catch(err=>root.render(<div className="loading" role="alert">Could not start Kestrel. {err.message}</div>));

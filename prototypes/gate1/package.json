@@ -1,0 +1,1 @@
+{"name":"spritejank-kestrel","private":true,"type":"module","scripts":{"build":"python3 -B build.py","test":"node --test qa/*.test.js"}}

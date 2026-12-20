@@ -1,0 +1,13 @@
+{
+  "version": 1, "id": "courier-proof", "assetClass": "character",
+  "directions": [["S",0],["SW",45],["W",90],["NW",135],["N",180],["NE",225],["E",270],["SE",315]],
+  "cameras": [
+    {"id":"level","type":"orthographic","pitchDeg":0,"width":80,"height":80,"pivot":[40,70],"scale":1.5},
+    {"id":"raised","type":"orthographic","pitchDeg":35,"width":128,"height":128,"pivot":[64,96],"scale":2}
+  ],
+  "gearInFront": ["NE","E","SE"],
+  "targets": [
+    {"id":"doom","version":1,"adapter":"doom","projection":"level","pass":"flat"},
+    {"id":"flare","version":1,"adapter":"flare","projection":"raised","pass":"layers"}
+  ]
+}

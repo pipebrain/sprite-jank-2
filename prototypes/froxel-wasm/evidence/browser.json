@@ -1,0 +1,164 @@
+{
+  "timestamp": "2026-12-20T10:37:24.218Z",
+  "chromium": "141.0.7390.37",
+  "platform": "darwin",
+  "arch": "arm64",
+  "cpu": "Apple M2",
+  "wasmBytes": 198213,
+  "wasmGzipBytes": 64442,
+  "wasmSha256": "ea809f6ce82449531fcd7fb137b8cb646668529842795be2c7d3a18aa4f93ed9",
+  "requests": [
+    "index.html",
+    "assets/index-BHtnl34c.js",
+    "assets/index-DJ1tMURz.css",
+    "reference.json",
+    "assets/worker-BzDkHSfj.js",
+    "assets/carve_bg-DF_Sj0SY.wasm"
+  ],
+  "networkAfterLoad": 0,
+  "portable": {
+    "offlineFromStart": true,
+    "cases": 10,
+    "bytes": 368577,
+    "sha256": "86869fd1feb559f43dfddcfdaeeef9dc93e5979248bb0d979966184050b6e6ff"
+  },
+  "coldMs": 7.0999999940395355,
+  "initMs": 3.7000000178813934,
+  "initialBytes": 1114112,
+  "repeats": 30,
+  "samples": [
+    {
+      "name": "stair",
+      "computeMs": 0.0167,
+      "roundTripMs": 0.0333,
+      "messagingMs": 0.0166,
+      "inputBytes": 223,
+      "outputBytes": 308,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 11,
+      "outputSha256": "31b50b223769c327fa62920aaa33bff52d214e0a14866c9b2659ebdd9829d7dc"
+    },
+    {
+      "name": "coloured",
+      "computeMs": 0.01,
+      "roundTripMs": 0.0233,
+      "messagingMs": 0.0133,
+      "inputBytes": 272,
+      "outputBytes": 313,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 11,
+      "outputSha256": "963c0c87ef299e73b6d217b34b583b0dbd2f0bb9c9667e3a181db47353f5c7fe"
+    },
+    {
+      "name": "shifted",
+      "computeMs": 0.01,
+      "roundTripMs": 0.04,
+      "messagingMs": 0.03,
+      "inputBytes": 223,
+      "outputBytes": 308,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 11,
+      "outputSha256": "a3a3d953916062beb5c8a6ae646563f46ddddd5b2c204789192145123313c52d"
+    },
+    {
+      "name": "contradictory",
+      "computeMs": 0.0067,
+      "roundTripMs": 0.02,
+      "messagingMs": 0.0133,
+      "inputBytes": 223,
+      "outputBytes": 174,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 0,
+      "outputSha256": "e008167c4126f2be38beca41d9e0d39c238305a876547b25093dd57548986666"
+    },
+    {
+      "name": "negative-origin",
+      "computeMs": 0.02,
+      "roundTripMs": 0.0367,
+      "messagingMs": 0.0167,
+      "inputBytes": 225,
+      "outputBytes": 332,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 11,
+      "outputSha256": "fc74b0c3eb826bd062736b4bd8473126572d8971c6b40ba90d39ac820c350297"
+    },
+    {
+      "name": "offset",
+      "computeMs": 0.01,
+      "roundTripMs": 0.0267,
+      "messagingMs": 0.0167,
+      "inputBytes": 163,
+      "outputBytes": 188,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 3,
+      "outputSha256": "207db1d0eb4b234a39d8be236071dac3c9c96206cb93cd7acad82cc64a5ba4e8"
+    },
+    {
+      "name": "six-sided",
+      "computeMs": 0.0267,
+      "roundTripMs": 0.04,
+      "messagingMs": 0.0133,
+      "inputBytes": 361,
+      "outputBytes": 434,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 11,
+      "outputSha256": "7c99dd963806ecf761b8641182e3aaa8924f6a059d11c5915054f6e097f8cccf"
+    },
+    {
+      "name": "duplicate",
+      "computeMs": 0.0167,
+      "roundTripMs": 0.0267,
+      "messagingMs": 0.01,
+      "inputBytes": 270,
+      "outputBytes": 41,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": null,
+      "outputSha256": "1311fedc319dbf4eeddfd294d5ed2cdc9762446398d29ce65c2b00f7069281a5"
+    },
+    {
+      "name": "outside-world",
+      "computeMs": 0.02,
+      "roundTripMs": 0.0367,
+      "messagingMs": 0.0167,
+      "inputBytes": 226,
+      "outputBytes": 54,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": null,
+      "outputSha256": "387510b6146ae7ee7b7b25dfbd4b56c3e86cd0992858e0af14812f3296911ad9"
+    },
+    {
+      "name": "figure",
+      "computeMs": 0.8433,
+      "roundTripMs": 0.88,
+      "messagingMs": 0.0367,
+      "inputBytes": 2299,
+      "outputBytes": 52816,
+      "memoryBytes": 1441792,
+      "growthBytes": 0,
+      "cells": 4339,
+      "outputSha256": "8ab35800737d354237f0b97aebfb6bc7a1c21e7cf9788b293dee34b57520dfc7"
+    }
+  ],
+  "guards": [
+    "box exceeds 100000 cells",
+    "origin plus size overflows i32",
+    "palette must be 1..255",
+    "only one cell per pixel is supported",
+    "invalid request: unknown field `depth`, expected one of `view`, `rows`, `legend`"
+  ],
+  "mismatchDetected": true,
+  "sweep": {
+    "matches": 50,
+    "nonempty": 47,
+    "sha256": "e86345717e42e91c6c2684d0e8063c460d77b8618e67ac819369719d36d25497"
+  }
+}

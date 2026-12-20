@@ -1,0 +1,32 @@
+{
+  "chromium": "141.0.7390.37",
+  "portableSha256": "2702f24e8a3d0e4ec1302ea4c8316d44026e5c500b4792f8d9ca86c1a64544c2",
+  "desktop": {
+    "input": "mouse",
+    "painted": "19,3,22",
+    "added": "19,2,22",
+    "erased": "19,3,22",
+    "undoRedoExact": true,
+    "emptySpaceUnchanged": true,
+    "paintRetainedAfterRebuild": true,
+    "orbitPreservesModel": true,
+    "cameraResetExact": true,
+    "grid": true,
+    "zoom": true,
+    "topMaskAspect": true
+  },
+  "mobile": {
+    "input": "emulated touch",
+    "painted": "19,3,22",
+    "added": "19,2,22",
+    "erased": "19,3,22",
+    "undoRedoExact": true,
+    "emptySpaceUnchanged": true,
+    "paintRetainedAfterRebuild": true,
+    "orbitPreservesModel": true,
+    "cameraResetExact": true,
+    "grid": true,
+    "zoom": true,
+    "topMaskAspect": true
+  }
+}

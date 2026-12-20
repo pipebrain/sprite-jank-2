@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "role": "M0 source pins and private QA inputs. Local downloads are excluded from Git.",
+  "spritejankV1": {
+    "repository": "https://github.com/pipebrain/SpriteJank",
+    "commit": "663075b5193ee3f03c98ee205264377823c56b1e",
+    "role": "Independent implementation checkout on spritejank-2.0",
+    "license": "MIT"
+  },
+  "froxel": {
+    "repository": "https://github.com/theromis/Froxel",
+    "commit": "dfefdb6490011fe324f4585aac5e7e176ee4b982",
+    "role": "Development-only native reference for the tested WASM visual hull subset",
+    "cargoLockSha256": "da7d82133074a3a5082bef95b25ac907a4505b881fd74953dfb1c53b477b3259",
+    "version": "0.8.0",
+    "license": "MIT",
+    "snapshotOmissions": [
+      "fastlane/",
+      "docs/images/"
+    ],
+    "verifiedBlobCount": 935
+  },
+  "spritestack": {
+    "website": "https://spritestack.io/",
+    "role": "functional benchmark only; no reusable code license assumed"
+  },
+  "publicTestTargets": [
+    {
+      "data": "https://github.com/freedoom/freedoom",
+      "runtime": "https://github.com/chocolate-doom/chocolate-doom",
+      "version": "0.13.0",
+      "runtimeVersion": "3.1.1",
+      "archive": "freedoom-0.13.0.zip",
+      "iwad": "freedoom2.wad",
+      "iwadSha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b"
+    },
+    {
+      "data": "https://github.com/flareteam/flare-game",
+      "runtime": "https://github.com/flareteam/flare-engine",
+      "version": "1.15",
+      "runtimeVersion": "1.15",
+      "archive": "flare-mac-v1.15.dmg",
+      "dataCommit": "2ef474f5f5f368628bc526f9e56f936dac743e49",
+      "runtimeCommit": "9c0e784ce8b0c8c41cca8c5b31c6cf6845269908"
+    }
+  ],
+  "sourceOfTruth": "../SPRITEJANK_2_0_CODEX_HANDOFF.md",
+  "note": "See MILESTONES.md for actual results. Game archive URLs and expected digests are in tools/qa/game_data.py."
+}

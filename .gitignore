@@ -13,3 +13,7 @@ build/
 /.agents/
 /web/node_modules/
 *.tsbuildinfo
+# macOS metadata on external disks
+._*
+# Local QA downloads, sources, runtimes and generated evidence
+/.local/

@@ -1,0 +1,47 @@
+{
+  "archiveSha256": "966638573ba987a196b18d805dea16ae6ad6b76e1b78058c57c249eecf231131",
+  "fileCount": 18,
+  "doom": {
+    "asset": "beacon-courier",
+    "revision": "7e82dd7658da3d26a889d904c6b59d7fabcc263606b0e3afb417ead4384c1aa4",
+    "walkPatches": 48,
+    "uniqueWalkPatches": 48,
+    "lumps": 61,
+    "wadSha256": "bca49783f62f3d5081bfb82ffd5eea66aa98bac8dffe9e0af7db5e97d8bc0619",
+    "iwadSha256": "a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b",
+    "runtime": {
+      "engine": "Chocolate Doom 3.1.1",
+      "exit": 0,
+      "demoTics": 60,
+      "presentedFramesCaptured": 98,
+      "review": [
+        "capture-00.png",
+        "capture-01.png",
+        "capture-02.png",
+        "capture-03.png",
+        "capture-04.png",
+        "capture-05.png",
+        "capture-06.png",
+        "capture-07.png",
+        "capture-08.png",
+        "capture-09.png",
+        "capture-10.png",
+        "capture-11.png",
+        "capture-12.png",
+        "capture-13.png"
+      ]
+    }
+  },
+  "flare": {
+    "revision": "7e82dd7658da3d26a889d904c6b59d7fabcc263606b0e3afb417ead4384c1aa4",
+    "descriptors": 7,
+    "layers": 2,
+    "runPoses": 64,
+    "compositeMatches": 64,
+    "overlapPixels": 3642,
+    "posesWithVisibleGear": 64,
+    "heldPoses": 208,
+    "check": "PNG and descriptor readback",
+    "runtime": "Separate test via qa/flare_runtime.py. Compare archiveSha256 in flare-runtime.json."
+  }
+}

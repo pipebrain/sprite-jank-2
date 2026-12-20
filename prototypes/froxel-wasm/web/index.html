@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reconstruction lab · SpriteJank</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./view.js"></script>
+</head>
+<body data-state="booting">
+  <header class="mast">
+    <div class="wrap bar">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#ffcf7e" d="M16 1 30 8.5 16 16 2 8.5Z"/>
+        <path fill="#f5af4a" d="m2 12 14 7.5L30 12v5L16 24.5 2 17Z"/>
+        <path fill="#bc702d" d="m2 20 14 7.5L30 20v4L16 31.5 2 24Z"/>
+      </svg>
+      <strong>SpriteJank</strong>
+      <span class="breadcrumb">Reconstruction lab</span>
+      <span id="worker-status" role="status">Starting worker</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="toolbar">
+      <div>
+        <h1>Visual hull</h1>
+        <code>carve_from_views</code>
+      </div>
+      <label for="case-select">Test case</label>
+      <select id="case-select" disabled><option>Loading cases…</option></select>
+      <button id="run" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9a8 8 0 1 0 .5 5M19 4v5h-5"/></svg>
+        <span>Run again</span>
+      </button>
+    </div>
+    <section id="failure" role="alert" hidden></section>
+    <div class="workspace">
+      <section class="panel output" aria-labelledby="output-name">
+        <div class="heading">
+          <h2 id="output-name">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7Zm0 10v10M3 7l9 5 9-5"/></svg>
+            Worker output
+          </h2>
+          <span id="grid-size" class="mono"></span>
+        </div>
+        <div class="viewport">
+          <canvas id="voxel-view" tabindex="0" aria-label="Reconstructed voxels. Drag or use left and right arrow keys to rotate."></canvas>
+          <p id="notice" role="status">Starting the WASM worker…</p>
+        </div>
+        <div class="controls">
+          <span>Drag to rotate</span>
+          <button id="left" aria-label="Rotate left" title="Rotate left">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 5v5h5"/></svg>
+          </button>
+          <button id="reset" aria-label="Reset view" title="Reset view">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button id="right" aria-label="Rotate right" title="Rotate right">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-13v5h-5"/></svg>
+          </button>
+        </div>
+        <div class="palette">
+          <span>Diagnostic palette</span>
+          <div id="slots" aria-label="Colour by slot"></div>
+        </div>
+      </section>
+      <aside>
+        <section class="panel inputs">
+          <div class="heading"><h2>Input masks</h2><span id="view-count" class="mono"></span></div>
+          <div id="masks"></div>
+        </section>
+        <section class="panel results">
+          <div class="heading">
+            <h2>Native comparison</h2>
+            <strong id="result-status" role="status">Pending</strong>
+          </div>
+          <table aria-label="Native Froxel and WASM worker results">
+            <thead><tr><td></td><th scope="col">Froxel</th><th scope="col">WASM</th></tr></thead>
+            <tbody id="metrics"></tbody>
+          </table>
+          <p id="difference" hidden></p>
+          <dl>
+            <div><dt>Compute</dt><dd id="compute">—</dd></div>
+            <div><dt>Round trip</dt><dd id="trip">—</dd></div>
+            <div><dt>WASM memory</dt><dd id="memory">—</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+    <footer>Froxel 0.8.0 · <a href="./NOTICES.txt">Third-party notices</a></footer>
+  </main>
+</body>
+</html>
