@@ -130,15 +130,25 @@ export function materialize(doc) {
 }
 
 export function editCell(doc,point,slot) {
-  if (doc.blocked || point.length!==3 || !inside(point) || !Number.isInteger(slot) || slot<0 || slot>=alphabet.length) return doc;
-  const id=key(point);
-  const original=doc.base.find(c=>key(c)===id)?.[3] ?? 0;
-  const current=doc.edits.get(id)?.[3] ?? original;
-  if (current===slot) return doc;
-  const edits=new Map(doc.edits);
-  if (original===slot) edits.delete(id);
-  else edits.set(id,[...point,slot]);
-  return {...doc,edits};
+  return editCells(doc,[point],slot);
+}
+
+// A brush or flood fill is one transaction. Index the base once and copy the
+// override map only on the first real change, even for a large selection.
+export function editCells(doc,points,slot) {
+  if (doc.blocked || !Number.isInteger(slot) || slot<0 || slot>=alphabet.length) return doc;
+  const base=points.length>1 ? new Map(doc.base.map(c=>[key(c),c[3]])) : null;
+  let edits=doc.edits;
+  for(const point of points){
+    if(point.length!==3 || !inside(point))continue;
+    const id=key(point);
+    const original=(base ? base.get(id) : doc.base.find(c=>key(c)===id)?.[3]) ?? 0;
+    if((edits.get(id)?.[3] ?? original)===slot)continue;
+    if(edits===doc.edits)edits=new Map(edits);
+    if(original===slot)edits.delete(id);
+    else edits.set(id,[...point,slot]);
+  }
+  return edits===doc.edits?doc:{...doc,edits};
 }
 
 export async function rebuild(previous,refs,solve,reset=false) {

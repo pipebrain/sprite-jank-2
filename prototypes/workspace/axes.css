@@ -1,0 +1,16 @@
+.axis-guide-layer {
+  position:absolute; inset:0; container:axis-pane / size;
+  pointer-events:none; user-select:none;
+}
+.axis-guide {
+  display:none; position:absolute; right:8px; top:8px;
+  width:68px; height:68px; text-anchor:middle;
+  font:700 11px -apple-system,BlinkMacSystemFont,sans-serif;
+  filter:drop-shadow(0 1px 1px #000a);
+}
+@container axis-pane (min-width:280px) and (min-height:190px) {
+  .axis-guide {display:block}
+}
+@container axis-pane (min-width:430px) and (min-height:275px) {
+  .axis-guide {width:82px; height:82px; right:12px; top:12px}
+}

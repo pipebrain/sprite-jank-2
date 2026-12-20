@@ -16,7 +16,7 @@ const descriptions={
 };
 
 export function WorkspaceTabs(){
-  const {desk,popup,dialog}=useContext(Session);
+  const {desk,popup,run}=useContext(Session);
   const list=useRef(),drag=useRef(null);
   const [over,setOver]=useState(null);
   const {active,items}=desk;
@@ -30,12 +30,12 @@ export function WorkspaceTabs(){
     desk.switchTo(id);
     const i=items.indexOf(desk.current);
     popup(e,[
-      ['Rename workspace',Pencil,()=>dialog('rename')],
-      ['Duplicate workspace',Copy,()=>dialog('duplicate')],
+      ['Rename workspace',Pencil,()=>run('workspace.rename')],
+      ['Duplicate workspace',Copy,()=>run('workspace.duplicate')],
       null,['Move left',ArrowLeft,()=>desk.move(id,i-1),i===0],
       ['Move right',ArrowRight,()=>desk.move(id,i+1),i===items.length-1],
-      null,['Reset to template',RotateCcw,()=>dialog('reset')],
-      ['Delete workspace',Trash2,()=>dialog('delete'),items.length===1]
+      null,['Reset to template',RotateCcw,()=>run('workspace.reset')],
+      ['Delete workspace',Trash2,()=>run('workspace.delete'),items.length===1]
     ]);
   }
   function keys(e,i){
@@ -43,7 +43,7 @@ export function WorkspaceTabs(){
     if(next===undefined)return;
     e.stopPropagation();
     e.preventDefault();
-    desk.switchTo(items[next].id);
+    run('workspace.switch',items[next].name);
     list.current.querySelectorAll('[role=tab]')[next]?.focus();
   }
   function endDrag(){drag.current=null;setOver(null);}
@@ -66,8 +66,8 @@ export function WorkspaceTabs(){
           }}>
           <button role="tab" aria-selected={selected} tabIndex={selected?0:-1} draggable
             title={name+' · Double-click to rename · Drag to reorder'}
-            onKeyDown={e=>keys(e,i)} onClick={()=>desk.switchTo(id)}
-            onDoubleClick={()=>dialog('rename')} onContextMenu={e=>options(e,id)}
+            onKeyDown={e=>keys(e,i)} onClick={()=>{if(!selected)run('workspace.switch',name);}}
+            onDoubleClick={()=>run('workspace.rename')} onContextMenu={e=>options(e,id)}
             onDragStart={e=>{
               drag.current=id;
               e.dataTransfer.effectAllowed='move';
@@ -81,7 +81,7 @@ export function WorkspaceTabs(){
         </div>;
       })}
     </div>
-    <IconButton icon={Plus} label="New workspace" onClick={()=>dialog('create')}/>
+    <IconButton icon={Plus} label="New workspace" onClick={()=>run('workspace.new')}/>
     <span className={'storage-state'+(desk.temporary?' warning':'')} role="status"
       title={desk.temporary?'Local storage unavailable. Layouts will be lost on reload.':'Export JSON to keep a copy of model edits.'}>
       {desk.temporary?<><TriangleAlert/><span>Session layouts only</span></>:<><HardDrive/>Layouts saved locally</>}

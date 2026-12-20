@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, Mouse, ChevronRight, TriangleAlert, Check, Focus, ScanLine, Info, FileImage,
 } from 'lucide-react';
 import {palette, names, notices, truth, references} from './generated.js';
-import {measurements, rebuild, example, history, editCell, materialize, views, rgba, size} from './model.js';
+import {measurements, rebuild, example, history, editCells, materialize, views, rgba, size} from './model.js';
 import {startEngine,decodeExamples,decodePNG} from './runtime.js';
 import {createViewport} from './viewport.js';
 import './style.css';
@@ -325,8 +325,8 @@ function Studio({initial,pristine,solve,Workspace}) {
   function edit(xyz,s,mode,points=[xyz]){
     if(!busyRef.current)dispatch(d=>{
       // One brush application produces a single history entry.
-      const next=points.reduce((state,p)=>editCell(state,p,s),d);
-      const label=tools.find(t=>t[0]===mode)[2];
+      const next=editCells(d,points,s);
+      const label=tools.find(t=>t[0]===mode)?.[2]??(mode[0].toUpperCase()+mode.slice(1));
       const count=points.length===1?'voxel':points.length+' voxels';
       return next===d?d:{...next,label:label+' '+count+' · '+xyz.join(', ')};
     });

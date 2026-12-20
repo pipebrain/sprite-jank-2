@@ -226,6 +226,47 @@ function floorPlane(ctx, view, shadow, grid, ratio) {
   ctx.restore();
 }
 
+// Intersect the orthographic pick ray with the centres of cells in a layer.
+// The two projected grid axes also define the exact grid drawn beneath it.
+function layerPlane(view,{axis,index}) {
+  const a = (axis+1)%3, b = (axis+2)%3;
+  const point = [0,0,0];
+  point[axis] = index+.5;
+  const [x0,y0] = view.project(...point);
+  const [ax,ay] = view.axes[a], [bx,by] = view.axes[b];
+  const det = ax*by-ay*bx;
+  if (Math.abs(view.facing[axis]) < 1e-6) return null;
+  return {
+    pick(x,y) {
+      const p = [0,0,0];
+      p[axis] = index;
+      p[a] = Math.floor(((x-x0)*by-(y-y0)*bx)/det);
+      p[b] = Math.floor(((y-y0)*ax-(x-x0)*ay)/det);
+      return inside(p) ? p : null;
+    },
+    draw(ctx,ratio) {
+      ctx.save();
+      ctx.beginPath();
+      for (let i=0; i<=size[a]; i++) {
+        ctx.moveTo(x0+i*ax,y0+i*ay);
+        ctx.lineTo(x0+i*ax+size[b]*bx,y0+i*ay+size[b]*by);
+      }
+      for (let j=0; j<=size[b]; j++) {
+        ctx.moveTo(x0+j*bx,y0+j*by);
+        ctx.lineTo(x0+j*bx+size[a]*ax,y0+j*by+size[a]*ay);
+      }
+      ctx.lineWidth = .8*ratio;
+      ctx.strokeStyle = '#a3c7ec48';
+      ctx.stroke();
+      ctx.restore();
+    },
+  };
+}
+
+const shapes = new Set(['line','rectangle','box']);
+const brushes = new Set(['add','erase','paint']);
+const places = action => action === 'add' || action === 'line' || action === 'rectangle';
+
 function highlight(ctx, view, hit, color, tool, ratio) {
   const p = hit.point;
   ctx.save();
@@ -252,6 +293,7 @@ function highlight(ctx, view, hit, color, tool, ratio) {
 
 export function createViewport(canvas, onEdit, onHover, {
   camera: initial, onCamera, onNavigate, onResize, compact = false, drawOverlays,
+  resolveInput, onStroke, onInput,
 } = {}) {
   const ctx = canvas.getContext('2d');
   const scene = document.createElement('canvas'), back = scene.getContext('2d');
@@ -263,8 +305,18 @@ export function createViewport(canvas, onEdit, onHover, {
   if (workspace) camera.locked = false;
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag, linkedUnit;
   let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
-  let markers = {}, refreshHover = false, shifted = false;
+  let markers = {}, refreshHover = false, cells, slice, layer;
+  let modifiers = '', space = false, pair;
+  const touches = new Map();
   canvas.style.touchAction = 'none';
+
+  function prepareModel() {
+    if (!cells) return;
+    const visible = slice ? cells.filter(p=>p[slice.axis]===slice.index) : cells;
+    model = surface(visible,palette);
+    shadow = slice ? null : footprint(cells);
+    request();
+  }
 
   function rebuild() {
     const width = canvas.clientWidth, height = canvas.clientHeight;
@@ -284,11 +336,13 @@ export function createViewport(canvas, onEdit, onHover, {
     renderModel(view,model,pixels,ids);
     back.putImageData(image,0,0);
     back.globalCompositeOperation = 'destination-over';
-    floorPlane(back,view,shadow,camera.grid,ratio);
+    layer = slice && layerPlane(view,slice);
+    if (!slice) floorPlane(back,view,shadow,camera.grid,ratio);
+    else if (camera.grid) layer?.draw(back,ratio);
     dirty = false;
   }
 
-  function pick(event, action = tool) {
+  function pick(event, action = tool, stroke) {
     if (dirty) rebuild();
     if (!view || dirty || !event) return null;
     const rect = canvas.getBoundingClientRect();
@@ -296,31 +350,59 @@ export function createViewport(canvas, onEdit, onHover, {
     const y = (event.clientY-rect.top)*view.h/rect.height;
     if (!(x >= 0 && x < view.w && y >= 0 && y < view.h)) return null;
     const id = ids[Math.floor(y)*view.w + Math.floor(x)];
-    const axis = (id%6) >> 1;
+    let axis = id ? (id%6) >> 1 : 2;
     let point;
-    if (id) {
+    if (slice && (places(action) || (!id && (action==='cursor' || action==='box')))) {
+      axis = slice.axis;
+      point = layer?.pick(x,y);
+    } else if (stroke?.plane && (!id || action==='rectangle')) {
+      axis = stroke.axis;
+      point = stroke.plane.pick(x,y);
+    } else if (id) {
       point = model.points[Math.floor(id/6)].slice();
-      if (action === 'add') point[axis] += id%2 ? 1 : -1;
-    } else if (action === 'add' || (workspace && action === 'cursor')) {
+      if (places(action)) point[axis] += id%2 ? 1 : -1;
+    } else if (places(action) || (workspace && action === 'cursor')) {
       point = view.ground(x,y);
     }
     // The workspace can preview an out-of-grid Add, but never commit it.
     if (!point || (!workspace && !inside(point)) || (action === 'add' && model.slots[address(point)])) return null;
-    return {point, axis};
+    return {point, axis:slice?.axis ?? axis};
   }
 
-  function activeTool() { return shifted && tool !== 'orbit' ? 'cursor' : tool; }
-  function updateShift(e) {
-    if (!workspace || shifted === e.shiftKey) return;
-    shifted = e.shiftKey;
-    if (!pointer) return;
+  function resolve(input) {
+    if (resolveInput) {
+      const touch = input==='Touch1' || input==='Touch2' || input==='Pinch';
+      return resolveInput(touch ? input : modifiers+input);
+    }
+    if (input==='Wheel' || input==='Pinch') return 'pointer.zoom';
+    if (input==='Mouse2' || input==='Touch2') return input==='Touch2' || modifiers.includes('Shift+') ? 'pointer.pan' : 'pointer.orbit';
+    if (input==='Mouse1' || input==='Touch1') return modifiers.includes('Shift+') ? 'pointer.cursor' : 'pointer.apply';
+  }
+  function actionFor(command) {
+    if (command==='pointer.cursor') return 'cursor';
+    if (command==='pointer.sample') return 'eyedropper';
+    if (command==='pointer.apply') return tool;
+    return null;
+  }
+  function activeTool() {
+    if (!workspace) return tool;
+    return drag ? drag.action : actionFor(resolve(pointer?.pointerType==='touch'?'Touch1':'Mouse1'));
+  }
+  function updateModifiers(e) {
+    if (!workspace) return;
+    if (e.code==='Space' || e.key===' ') space = e.type==='keydown';
+    const next = (e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+
+      (e.metaKey?'Meta+':'')+(space?'Space+':'');
+    if (modifiers===next) return;
+    modifiers = next;
+    if (!pointer || drag) return;
     refreshHover = true;
     request(false);
   }
   function draw() {
     frame = 0;
     const action = activeTool();
-    const hit = pick(drag?.moving ? null : pointer,action);
+    const hit = pick(drag?.moving || !action || pair ? null : pointer,action);
     const current = hit ? address(hit.point) : 0;
     const notify = previous !== current || (hit && refreshHover);
     previous = current;
@@ -329,7 +411,8 @@ export function createViewport(canvas, onEdit, onHover, {
       if (workspace) onHover(hit?.point ?? null,action);
       else onHover(hit?.point ?? null);
     }
-    canvas.style.cursor = drag?.moving ? 'grabbing' : tool === 'orbit' ? 'grab' : 'crosshair';
+    canvas.style.cursor = pair || (drag?.moving&&!drag.stroke) ? 'grabbing' :
+      !action || action === 'orbit' ? 'grab' : 'crosshair';
     if (!view || dirty) return;
     ctx.clearRect(0,0,view.w,view.h);
     ctx.drawImage(scene,0,0);
@@ -370,17 +453,31 @@ export function createViewport(canvas, onEdit, onHover, {
     }
   }
   setCamera(initial,false);
-  function zoom(delta, event) {
+  function panBy(dx,dy) {
+    if (!workspace || (!dx && !dy)) return;
+    if (!view) rebuild();
+    if (!view) return;
+    const rect = canvas.getBoundingClientRect();
+    setCamera({panX:camera.panX+dx*view.w/rect.width/view.unit,
+      panY:camera.panY+dy*view.h/rect.height/view.unit});
+  }
+  function orbitBy(dx,dy) {
+    if (camera.locked || (!dx && !dy)) return;
+    setCamera({yaw:camera.yaw+dx*rad,pitch:camera.pitch+dy*rad,view:'Orbit'});
+  }
+  function zoom(delta, event, from = event) {
     const scale = clamp(camera.scale * 1.17 ** delta,.45,3.5);
     if (!workspace || !event) return setCamera({scale});
     if (dirty) rebuild();
     if (!view || dirty) return;
-    // Keep the projected location under the wheel fixed at the new scale.
+    // Keep the world point beneath the wheel or moving pinch midpoint.
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX-rect.left) * view.w/rect.width - view.w/2;
     const y = (event.clientY-rect.top) * view.h/rect.height - view.h/2;
     const deltaUnit = (camera.scale/scale-1)/view.unit;
-    setCamera({scale, panX:camera.panX+x*deltaUnit, panY:camera.panY+y*deltaUnit});
+    const dx = (event.clientX-from.clientX)*view.w/rect.width/view.unit;
+    const dy = (event.clientY-from.clientY)*view.h/rect.height/view.unit;
+    setCamera({scale, panX:camera.panX+x*deltaUnit+dx, panY:camera.panY+y*deltaUnit+dy});
   }
   function frameScale() {
     const frame = {scale:1,panX:0,panY:0};
@@ -406,7 +503,8 @@ export function createViewport(canvas, onEdit, onHover, {
     if (!workspace) return;
     if (dirty) rebuild();
     if (!view || dirty) return;
-    const hover = xyz ?? pick(pointer,activeTool())?.point;
+    const action = activeTool();
+    const hover = xyz ?? markers.ghost?.point ?? (action && pick(pointer,action)?.point);
     const p = hover && inside(hover) ? hover : markers.cursor;
     if (!p || !inside(p)) return;
     const [x,y] = view.project(p[0]+.5,p[1]+.5,p[2]+.5);
@@ -419,63 +517,6 @@ export function createViewport(canvas, onEdit, onHover, {
   });
   resize.observe(canvas);
   const listen = (type, fn) => canvas.addEventListener(type, fn, {signal:controller.signal, passive:false});
-  listen('wheel', e => {
-    if (!e.deltaY || e.ctrlKey) return;
-    e.preventDefault();
-    if (workspace) { pointer = e; updateShift(e); }
-    zoom(clamp(-e.deltaY/(e.deltaMode ? 3 : 95), -2, 2),e);
-  });
-  listen('pointerdown', e => {
-    if (!e.isPrimary || (e.button !== 0 && !(workspace && e.button === 1)) || drag) return;
-    if (workspace) {
-      e.preventDefault();
-      canvas.focus({preventScroll:true});
-      updateShift(e);
-      if (dirty) rebuild();
-      if (!view || dirty) return;
-    }
-    canvas.setPointerCapture(e.pointerId);
-    drag = {id:e.pointerId, button:e.button, x:e.clientX, y:e.clientY, yaw:camera.yaw, pitch:camera.pitch};
-    if (workspace && (shifted || camera.locked)) {
-      const rect = canvas.getBoundingClientRect();
-      drag.pan = {x:camera.panX, y:camera.panY, dx:view.w/rect.width/view.unit, dy:view.h/rect.height/view.unit};
-    }
-    pointer = e;
-    request(false);
-  });
-  listen('pointermove', e => {
-    if (!e.isPrimary || (drag && drag.id !== e.pointerId)) return;
-    pointer = e;
-    updateShift(e);
-    if (drag) {
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (Math.hypot(dx,dy) > 4) drag.moving = true;
-      if (drag.moving && drag.pan) {
-        const pan = drag.pan;
-        setCamera({panX: pan.x + dx*pan.dx, panY: pan.y + dy*pan.dy});
-      } else if (drag.moving) {
-        setCamera({yaw: drag.yaw - dx*.009, pitch: drag.pitch + dy*.007, view:'Orbit'});
-      }
-    }
-    request(false);
-  });
-  listen('pointerup', e => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const click = drag.button === 0 && !drag.moving && Math.hypot(e.clientX-drag.x,e.clientY-drag.y) <= 4;
-    drag = null;
-    pointer = e.pointerType === 'touch' ? null : e;
-    updateShift(e);
-    const action = activeTool();
-    if (click && action !== 'orbit') {
-      const hit = pick(e,action);
-      if (hit && inside(hit.point)) {
-        const color = action === 'erase' ? 0 : slot;
-        if (workspace) onEdit(hit.point,color,action);
-        else onEdit(hit.point,color);
-      }
-    }
-    request(false);
-  });
   function leave() {
     pointer = null;
     if (workspace && previous) {
@@ -484,28 +525,201 @@ export function createViewport(canvas, onEdit, onHover, {
     }
     request(false);
   }
-  function cancel() {
+  function finishStroke(phase) {
+    if (drag?.stroke) onStroke(phase,drag.last,drag.slot,drag.action,drag.axis);
     drag = null;
-    leave();
-    shifted = false;
   }
-  listen('lostpointercapture', e => { if (drag?.id === e.pointerId) cancel(); });
+  function cancel() {
+    finishStroke('cancel');
+    touches.clear();
+    pair = null;
+    leave();
+    space = false;
+    modifiers = '';
+  }
+  function startStroke() {
+    const {action,start} = drag;
+    if (!start || !inside(start.point)) return;
+    drag.stroke = true;
+    drag.axis = start.axis;
+    drag.last = start.point;
+    if (!slice && shapes.has(action)) {
+      drag.plane = layerPlane(view,{axis:start.axis,index:start.point[start.axis]});
+    }
+    onStroke('begin',start.point,drag.slot,action,start.axis);
+  }
+  function trace(event) {
+    // Sample the visible surface, not a 3D line through a limb and the torso
+    // behind it. Shape tools use only the endpoint and the initial face.
+    const {action,lastX,lastY} = drag;
+    const dx = event.clientX-lastX, dy = event.clientY-lastY;
+    const step = Math.max(.5,.55*view.unit/ratio);
+    const count = shapes.has(action) ? 1 : clamp(Math.ceil(Math.hypot(dx,dy)/step),1,512);
+    for (let i=1; i<=count; i++) {
+      const hit = pick({clientX:lastX+dx*i/count,clientY:lastY+dy*i/count},action,drag);
+      if (!hit || !inside(hit.point) || address(drag.last)===address(hit.point)) continue;
+      drag.last = hit.point;
+      onStroke('update',drag.last,drag.slot,action,drag.axis);
+    }
+  }
+  function moveDrag(e) {
+    const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
+    if (!drag.moving) {
+      if (Math.hypot(dx,dy)<=4) return;
+      drag.moving = true;
+      if (drag.mode==='stroke') startStroke();
+    }
+    if (drag.stroke) trace(e);
+    else if (drag.mode==='pan') panBy(e.clientX-drag.lastX,e.clientY-drag.lastY);
+    else if (drag.mode==='zoom') zoom((drag.lastY-e.clientY)/55,drag.anchor);
+    else if (drag.mode==='orbit') {
+      setCamera({yaw:drag.yaw-dx*.009,pitch:drag.pitch+dy*.007,view:'Orbit'});
+    }
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+  }
+  function twoFingers() {
+    const [a,b] = touches.values();
+    return {clientX:(a.clientX+b.clientX)/2, clientY:(a.clientY+b.clientY)/2,
+      distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+  }
+  function movePair() {
+    const prev = pair, next = pair = twoFingers();
+    const motion = resolve('Touch2');
+    const pan = motion==='pointer.pan' || (motion==='pointer.orbit' && camera.locked);
+    const dx = next.clientX-prev.clientX, dy = next.clientY-prev.clientY;
+    if (motion==='pointer.zoom' || resolve('Pinch')==='pointer.zoom') {
+      zoom(Math.log(next.distance/prev.distance)/Math.log(1.17),next,pan?prev:next);
+    } else if (pan) panBy(dx,dy);
+    if (!pan && motion==='pointer.orbit') orbitBy(-dx*.009/rad,dy*.007/rad);
+  }
+  listen('wheel', e => {
+    if ((!workspace && !e.deltaY) || (e.ctrlKey && !resolveInput)) return;
+    updateModifiers(e);
+    const command = resolve('Wheel');
+    if (!command || (!e.deltaX && !e.deltaY)) return;
+    e.preventDefault();
+    if (workspace) pointer = e;
+    if (command==='pointer.zoom') zoom(clamp(-e.deltaY/(e.deltaMode?3:95),-2,2),e);
+    else if (command==='pointer.pan') panBy(-e.deltaX,-e.deltaY);
+    else if (command==='pointer.orbit') orbitBy(-e.deltaX*.1,-e.deltaY*.1);
+    else onInput?.(command);
+  });
+  listen('pointerdown', e => {
+    const touch = workspace && e.pointerType==='touch';
+    if (touch && drag && !touches.has(drag.id)) return;
+    if (!touch && (!e.isPrimary || drag || pair || (!workspace && e.button!==0))) return;
+    updateModifiers(e);
+    const input = touch?'Touch1':['Mouse1','Mouse2','Mouse3'][e.button];
+    if (!input) return;
+    const command = resolve(input);
+    if (!command && !touch) return;
+    if (workspace) {
+      e.preventDefault();
+      canvas.focus({preventScroll:true});
+      if (dirty) rebuild();
+      if (!view || dirty) return;
+    }
+    if (touch) {
+      canvas.setPointerCapture(e.pointerId);
+      touches.set(e.pointerId,e);
+      if (touches.size>1) {
+        // A second contact takes over the gesture, including any uncommitted
+        // brush preview. Wait for both fingers to lift before the next tap.
+        finishStroke('cancel');
+        pair = twoFingers();
+        leave();
+        return;
+      }
+    }
+    if (!command) return;
+    if (!command.startsWith('pointer.')) {
+      onInput?.(command);
+      return;
+    }
+    if (!touch) canvas.setPointerCapture(e.pointerId);
+    const action = actionFor(command);
+    let mode = 'orbit';
+    if (command==='pointer.zoom') mode = 'zoom';
+    else if (command==='pointer.pan' || command==='pointer.cursor' || camera.locked) mode = 'pan';
+    else if (command==='pointer.apply' && onStroke && (shapes.has(action)||brushes.has(action))) mode = 'stroke';
+    drag = {id:e.pointerId, action, mode, slot:action==='erase'?0:slot,
+      x:e.clientX, y:e.clientY, lastX:e.clientX, lastY:e.clientY, yaw:camera.yaw, pitch:camera.pitch,
+      anchor:e, start:mode==='stroke'?pick(e,action):null};
+    pointer = e;
+    request(false);
+  });
+  listen('pointermove', e => {
+    if (touches.has(e.pointerId)) {
+      touches.set(e.pointerId,e);
+      if (pair) {
+        if (touches.size===2) movePair();
+        return;
+      }
+    }
+    if (!e.isPrimary || pair || (drag && drag.id!==e.pointerId)) return;
+    pointer = e;
+    updateModifiers(e);
+    if (drag) moveDrag(e);
+    request(false);
+  });
+  listen('pointerup', e => {
+    if (touches.delete(e.pointerId) && pair) {
+      if (!touches.size) pair = null;
+      else if (touches.size===2) pair = twoFingers();
+      request(false);
+      return;
+    }
+    if (!drag || drag.id!==e.pointerId) return;
+    if (workspace && (e.clientX!==drag.lastX || e.clientY!==drag.lastY)) moveDrag(e);
+    const {moving,action,slot:color} = drag;
+    const click = !moving && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<=4;
+    finishStroke('end');
+    pointer = e.pointerType==='touch' ? null : e;
+    updateModifiers(e);
+    if (click && action && action!=='orbit') {
+      const hit = pick(e,action);
+      if (hit && inside(hit.point)) {
+        if (workspace && onStroke) onEdit(hit.point,color,action,hit.axis);
+        else if (workspace) onEdit(hit.point,color,action);
+        else onEdit(hit.point,color);
+      }
+    }
+    request(false);
+  });
+  listen('lostpointercapture', e => { if (drag?.id===e.pointerId || touches.has(e.pointerId)) cancel(); });
   listen('pointerleave',leave);
   if (workspace) {
+    listen('contextmenu',e=>{if (resolve('Mouse3')) e.preventDefault();});
     listen('pointercancel',cancel);
     listen('blur',cancel);
     window.addEventListener('blur',cancel,{signal:controller.signal});
-    window.addEventListener('keydown',updateShift,{signal:controller.signal});
-    window.addEventListener('keyup',updateShift,{signal:controller.signal});
+    window.addEventListener('keydown',e=>{
+      if (e.key==='Escape' && (drag || pair)) cancel();
+      else updateModifiers(e);
+    },{signal:controller.signal});
+    window.addEventListener('keyup',updateModifiers,{signal:controller.signal});
   }
   return {
-    setCells(cells, colors) {
+    isVisible() { return !!(canvas.clientWidth && canvas.clientHeight && canvas.getClientRects().length); },
+    focusCanvas() { canvas.focus({preventScroll:true}); },
+    setCells(next, colors) {
+      cells = next;
       palette = colors;
-      model = surface(cells,colors);
-      shadow = footprint(cells);
-      request();
+      prepareModel();
+    },
+    setSlice(next) {
+      const {axis,index} = next || {};
+      if (!workspace || (axis===slice?.axis && index===slice?.index)) return;
+      if (next && (!Number.isInteger(axis) || !Number.isInteger(index) ||
+          axis<0 || axis>2 || index<0 || index>=size[axis])) return;
+      if (drag) finishStroke('cancel');
+      slice = next ? {axis,index} : null;
+      refreshHover = true;
+      prepareModel();
     },
     setTool(name, color) {
+      if (workspace && tool!==name && drag?.mode==='stroke') finishStroke('cancel');
       if (workspace && (tool !== name || slot !== color)) refreshHover = true;
       tool = name; slot = color;
       request(false);
@@ -527,6 +741,8 @@ export function createViewport(canvas, onEdit, onHover, {
     frameScale,
     frameAll,
     focus,
+    panBy,
+    orbitBy,
     zoom,
     turn(degrees) {
       if (degrees && Number.isFinite(degrees)) {
@@ -535,6 +751,7 @@ export function createViewport(canvas, onEdit, onHover, {
     },
     setGrid(enabled) { setCamera({grid:!!enabled}); },
     destroy() {
+      if (drag?.stroke) finishStroke('cancel');
       controller.abort();
       resize.disconnect();
       cancelAnimationFrame(frame);

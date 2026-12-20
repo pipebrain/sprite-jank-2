@@ -144,6 +144,15 @@ body {overflow:hidden}
 .viewport {display:grid;grid-template-rows:44px minmax(0,1fr) 33px}
 .world {position:relative;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#283440 0,#1e252d 48%,#14181f 93%)}
 .world .space {display:block;width:100%;height:100%;margin:0;border:0;padding:0}
+.reference-opacity {position:absolute;top:9px;left:9px;display:flex;align-items:center;
+  gap:6px;background:#191c22eb;border:1px solid #48505c;border-radius:5px;padding:5px 8px;
+  color:#e3e9f1;font:11px var(--mono)}
+.reference-opacity input {width:76px;margin:0;accent-color:var(--orange)}
+@container (max-width:400px){
+  .reference-opacity {padding:4px;gap:3px;top:4px;left:4px;font-size:10px}
+  .reference-opacity svg {display:none}
+  .reference-opacity input {width:48px}
+}
 .world .position {top:13px;left:15px}
 .world .stale {top:14px;font-size:12px;pointer-events:none;max-width:94%}
 .view-tools,.view-footer {gap:3px;overflow-x:auto;scrollbar-width:thin;padding:0 9px}
@@ -309,13 +318,15 @@ body {overflow:hidden}
 .workbench .viewport {grid-template-rows:39px minmax(0,1fr) 31px}
 .status .workspace-tool {color:var(--orange)}
 .workspace-tool b {color:#b8c5d3;font-weight:400;margin-left:16px}
-@container (max-width:310px){
+@container (max-width:345px){
   .workbench .view-tools {padding:0 3px;gap:0}
+  .workbench .view-tools .icon {width:25px}
   .view-tools .view-selector select {width:74px;font-size:11px;padding-left:4px}
   .view-selector svg {right:3px}
 }
-@container (max-width:235px){
-  .workbench .view-tools .icon {width:23px}
+@container (max-width:255px){
+  .workbench .view-tools .icon {width:calc((100cqw - 80px)/7)}
+  .workbench .view-tools button svg {width:13px}
 }
 @media(max-width:1050px){
   .workbench .status button {font-size:0}

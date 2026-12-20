@@ -35,6 +35,27 @@ function outline(ctx, path, color, width, ratio) {
   ctx.stroke(path);
 }
 
+// Show a bounded selection even for a large box without drawing thousands
+// of individual hidden edges. The cell count in Settings excludes empty space.
+function selectionBox(ctx,view,ratio,points){
+  const lo=points[0].slice(),hi=points[0].slice();
+  for(const p of points)for(let d=0;d<3;d++){
+    lo[d]=Math.min(lo[d],p[d]);
+    hi[d]=Math.max(hi[d],p[d]+1);
+  }
+  const path=new Path2D();
+  for(let d=0;d<3;d++)for(let face=0;face<4;face++){
+    const p=lo.slice();
+    for(let n=0;n<2;n++){
+      const axis=(d+1+n)%3;
+      if(face&(1<<n))p[axis]=hi[axis];
+    }
+    path.moveTo(...view.project(...p));
+    p[d]=hi[d];path.lineTo(...view.project(...p));
+  }
+  outline(ctx,path,cyan,1.25,ratio);
+}
+
 // Keep the front grid of a brush. Outlining every full voxel would also
 // draw all the buried edges through it, especially on oblique views.
 function brushFaces(view, point, cells) {
@@ -56,6 +77,7 @@ function brushFaces(view, point, cells) {
 }
 
 function brush(ctx, view, model, ids, ratio, ghost, overlap) {
+  if(ghost.tool==='box'&&ghost.points.length>1)return selectionBox(ctx,view,ratio,ghost.points);
   const danger = ghost.invalid || ghost.tool === 'erase';
   const color = danger ? red : ghost.tool === 'cursor' ? cyan :
     ghost.tool === 'select' ? '#ffffff' : ghost.color;
@@ -133,7 +155,7 @@ function cursor(ctx, view, ratio, [x,y], overlap) {
 
 export function drawOverlays(ctx, view, model, ids, ratio, markers) {
   if (!markers) return;
-  const {selection, ghost, cursor: point} = markers;
+  const {selection,selectedPoints,anchor, ghost, cursor: point} = markers;
   const target = point && center(view, point);
   function overlaps(p) {
     if (!target || !p) return false;
@@ -142,7 +164,9 @@ export function drawOverlays(ctx, view, model, ids, ratio, markers) {
   }
   ctx.save();
   ctx.lineJoin = 'round';
-  if (selection) outline(ctx, silhouette(view, selection), cyan, 1.25, ratio);
+  if(selectedPoints?.length>1)selectionBox(ctx,view,ratio,selectedPoints);
+  else if(selection)outline(ctx,silhouette(view,selection),cyan,1.25,ratio);
+  if(anchor)outline(ctx,silhouette(view,anchor),orange,1.5,ratio);
   const overlap = overlaps(ghost?.point);
   if (ghost) {
     brush(ctx, view, model, ids, ratio, ghost, overlap);

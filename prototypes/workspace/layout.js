@@ -2,18 +2,21 @@
 // live above the tab strip and are shared by all workspaces.
 const key='spritejank.kestrel.workspaces.v2';
 const legacyKey='spritejank.kestrel.layout.v1';
-export const kinds=['viewport','tools','references','properties','palette','history'];
+export const kinds=['viewport','tools','references','properties','palette','history','settings','console'];
 export const isView=id=>/^viewport(?:-[1-9]\d*)?$/.test(id);
 export const kind=id=>isView(id)?'viewport':id;
 export const templates={
   layout:'Layout',reconstruction:'Reconstruction',quad:'Four views',single:'Single viewport'
 };
 export function title(id){
+  if(id==='settings')return 'Tool Settings';
+  if(id==='console')return 'Command Line';
   if(isView(id))return id==='viewport'?'3D Viewport':'3D Viewport '+id.split('-')[1];
   return id[0].toUpperCase()+id.slice(1);
 }
 
 function dimensions(id){
+  if(id==='console')return {minimumWidth:248,minimumHeight:135};
   return {minimumWidth:isView(id)?218:158,minimumHeight:isView(id)?165:84};
 }
 function add(api,id,ref,direction,initial={}){
@@ -35,7 +38,7 @@ function preset(api,template){
   }else if(template!=='single'){
     if(template==='reconstruction'){
       const refs=add(api,'references',scene,'left',{initialWidth:Math.max(192,Math.min(292,innerWidth*.18))});
-      add(api,'tools',refs,'above',{initialHeight:227});
+      add(api,'tools',refs,'above',{initialHeight:Math.min(295,Math.max(225,innerHeight*.34))});
       add(api,'palette',scene,'below',{initialHeight:104});
     }else{
       add(api,'tools',scene,'left',{initialWidth:210});
@@ -50,7 +53,7 @@ function preset(api,template){
 
 function newTab(id,template,name=templates[template]){
   return {
-    id,template,name,tree:null,toolsVersion:1,screen:'viewport',pinned:null,linked:[],
+    id,template,name,tree:null,toolsVersion:1,screen:'viewport',pinned:null,linked:[],hiddenAxes:[],overlays:{},
     cameras:template==='quad'?{'viewport-2':{view:'Front'},'viewport-3':{view:'Side'},'viewport-4':{view:'Top'}}:{}
   };
 }
@@ -77,8 +80,13 @@ function readTabs(){
       }
       if(Array.isArray(item.linked))tab.linked=item.linked.filter(id=>isView(id)&&item.tree.panels[id]);
     }
-    if(kinds.includes(item.screen))tab.screen=item.screen;
+    if(kinds.includes(item.screen)&&!['settings','console'].includes(item.screen))tab.screen=item.screen;
     if([0,1,2].includes(item.pinned))tab.pinned=item.pinned;
+    if(Array.isArray(item.hiddenAxes))tab.hiddenAxes=item.hiddenAxes.filter(isView);
+    for(const [view,opacity] of Object.entries(item.overlays||{})){
+      if((isView(view)||view==='compact')&&Number.isInteger(opacity)&&opacity>=5&&opacity<=100)
+        tab.overlays[view]=opacity;
+    }
     if(item.mobileCamera&&typeof item.mobileCamera==='object')tab.mobileCamera=item.mobileCamera;
     if(item.stackTools)tab.stackTools=true;
     items.push(tab);
@@ -145,6 +153,7 @@ export function createLayout(){
     get screen(){return this.current.screen;},
     configure(){
       this.hovered=null;
+      this.keyboardTarget=false;
       this.last='viewport';
       this.cameras=this.api?structuredClone(this.current.cameras):{viewport:this.current.mobileCamera||{}};
       this.linked=this.api?[...this.current.linked]:[];
@@ -160,9 +169,12 @@ export function createLayout(){
       this.detach();
       this.api=api;
       this.attached=[
+        api.onDidAddPanel(panel=>{if(panel.id==='settings'&&!this.loading)this.publish();}),
+        api.onDidRemovePanel(panel=>{if(panel.id==='settings'&&!this.loading)this.publish();}),
         api.onDidLayoutChange(()=>this.queue()),
         api.onDidActivePanelChange(panel=>{
           if(isView(panel?.id))this.last=panel.id;
+          if(!this.loading&&api.getPanel('settings'))this.publish();
           this.queue();
         }),
         api.onDidMaximizedGroupChange(()=>{if(!this.loading)this.publish();})
@@ -290,9 +302,14 @@ export function createLayout(){
       if(api.hasMaximizedGroup())api.exitMaximizedGroup();
       const panel=api.getPanel(id);
       if(panel){panel.api.setActive();return;}
+      if(id==='console'){
+        // Keep the quadrants balanced when opening a command line in Four views.
+        add(api,id,null,api.panels.length?'below':undefined,{initialHeight:Math.min(245,innerHeight*.25)});
+        return;
+      }
       if(id==='tools'){
         const refs=api.getPanel('references');
-        if(refs)add(api,id,refs,'above',{initialHeight:227});
+        if(refs)add(api,id,refs,'above',{initialHeight:Math.min(295,Math.max(225,innerHeight*.34))});
         else add(api,id,null,api.panels.length?'left':undefined,{initialWidth:205});
         return;
       }
