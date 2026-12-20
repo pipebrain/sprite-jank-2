@@ -87,7 +87,7 @@ async function exercise(browser,offline){
 
   await page.goto(offline?pathToFileURL(path.join(dist,'Workspace.html')).href:site);
   await ready();
-  assert.equal(await groups(),4);
+  assert.equal(await groups(),5);
   const original=await snapshot();
   assert.equal(original.cells.length,8321);
   await shot('desktop');
@@ -102,13 +102,13 @@ async function exercise(browser,offline){
   await ready();
   assert.ok((await refs.boundingBox()).width>left.width+20);
   await drag(tab('history'),refs);
-  assert.equal(await groups(),4);
+  assert.equal(await groups(),5);
   assert.equal(await page.locator('.dv-groupview').filter({has:tab('history')}).locator('[data-tab=references]').count(),1);
   await drag(tab('history'),first.locator('.world'),.86);
-  assert.equal(await groups(),5);
+  assert.equal(await groups(),6);
   await menu('History options','Combine with Properties');
   await menu('History options','Split below');
-  assert.equal(await groups(),5);
+  assert.equal(await groups(),6);
   await tab('viewport').dblclick();
   await button('Restore 3D Viewport').waitFor();
   await page.keyboard.press('Escape');
@@ -133,7 +133,7 @@ async function exercise(browser,offline){
   await click('Undo');
   await click('Select Front');
 
-  // Compare two views with independent cameras, local tools and one shared model.
+  // Compare two views with independent cameras, shared tools and one shared model.
   await menu('Window','New 3D Viewport');
   assert.equal(await angle(first),'Orbit');
   assert.equal(await angle(second),'Front');
@@ -142,8 +142,8 @@ async function exercise(browser,offline){
   await click('Zoom out',second);
   assert.deepEqual([await grid(first),await grid(second),await zoom(first),await zoom(second)],['true','false','100%','85%']);
   await click('Use Signal red');
-  assert.equal(await button('Paint',second).getAttribute('aria-pressed'),'true');
-  assert.equal(await button('Orbit',first).getAttribute('aria-pressed'),'true');
+  assert.equal(await button('Paint').getAttribute('aria-pressed'),'true');
+  for(const view of [first,second])assert.equal(await view.getAttribute('data-tool'),'paint');
   const before=await first.locator('canvas').screenshot();
   await second.locator('canvas').click();
   await page.mouse.move(4,4);
@@ -153,8 +153,8 @@ async function exercise(browser,offline){
   assert.equal(edited.edits[0][3],10);
   assert.notDeepEqual(await first.locator('canvas').screenshot(),before);
   await page.keyboard.press('2');
-  assert.equal(await button('Add',second).getAttribute('aria-pressed'),'true');
-  assert.equal(await button('Orbit',first).getAttribute('aria-pressed'),'true');
+  assert.equal(await button('Add').getAttribute('aria-pressed'),'true');
+  for(const view of [first,second])assert.equal(await view.getAttribute('data-tool'),'add');
   await tab('history').click();
   await page.locator('.step-list button').first().click();
   assert.deepEqual((await snapshot()).cells,original.cells);
@@ -166,6 +166,11 @@ async function exercise(browser,offline){
   await click('Save layout');
   await menu('Workspace','Four views');
   assert.deepEqual(await page.locator('.view-selector select').evaluateAll(els=>els.map(el=>el.value).sort()),['Front','Orbit','Side','Top']);
+  const front=second.locator('canvas');
+  const {width,height}=await front.boundingBox();
+  await front.hover({position:{x:width/2-height*.22,y:height*.48}});
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-view]')).every(el=>el.dataset.ghost));
+  await ready();
   await shot('four-views');
   await menu('Workspace','Load Pair');
   assert.equal(await grid(second),'false');
@@ -183,7 +188,7 @@ async function exercise(browser,offline){
   await menu('Window','Reset workspace');
 
   // Empty desktops have a recovery path and can still export the document.
-  for(const id of ['3D Viewport','References','Palette','Properties','History'])await click('Close '+id);
+  for(const id of ['3D Viewport','Tools','References','Palette','Properties','History'])await click('Close '+id);
   await page.getByText('Kestrel is still open').waitFor();
   await click('Reset workspace');
   await click('Import PNG');

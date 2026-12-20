@@ -1,16 +1,19 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {
   Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Pin,PinOff,
-  Grid3X3,Focus,Minus,Plus,TriangleAlert,Mouse,ChevronDown,Check,Undo2,Redo2
+  Grid3X3,Focus,Minus,Plus,TriangleAlert,Mouse,ChevronDown,Check,Undo2,Redo2,
+  PencilRuler,Lock,LockOpen,Scan,RotateCcw
 } from 'lucide-react';
-import {Inspect,ReferenceList,Palette,IconButton,tools,toolHelp} from './studio.jsx';
+import {Inspect,ReferenceList,Palette,IconButton} from './studio.jsx';
 import {palette,names} from './generated.js';
 import {createViewport} from './viewport.js';
 import {views} from './model.js';
+import {drawOverlays} from './markers.js';
+import {ToolPanel,actions} from './editing.jsx';
 import {title} from './layout.js';
 
 export const Session=createContext(null);
-export const icons={viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History};
+export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History};
 
 function References(){
   const state=useContext(Session);
@@ -71,49 +74,68 @@ function Steps(){
   </div>;
 }
 
+function Tools(){
+  return <ToolPanel session={useContext(Session)}/>;
+}
+
 function Viewport({api:{id}}){
-  const {cells,edit,doc,slot,desk,toolFor,setTool}=useContext(Session);
-  const tool=doc.blocked?'orbit':toolFor(id);
-  const canvas=useRef(),renderer=useRef(),coords=useRef(),apply=useRef();
+  const {cells,doc,slot,desk,tool,preview,apply,markers}=useContext(Session);
+  const canvas=useRef(),renderer=useRef(),commit=useRef();
   const [camera,readCamera]=useState(()=>desk.cameras[id]||{});
-  apply.current=(point,s)=>edit(point,s,tool);
+  commit.current=apply;
   useEffect(()=>{
-    const instance=createViewport(canvas.current,(...args)=>apply.current(...args),xyz=>{
-      if(coords.current)coords.current.textContent=xyz?'X '+xyz[0]+'   Y '+xyz[1]+'   Z '+xyz[2]:'';
+    const instance=createViewport(canvas.current,(...args)=>commit.current(...args),(xyz,action)=>{
+      if(!xyz||desk.hovered===id)preview(id,xyz,action);
     },{
-      compact:true,camera:desk.cameras[id],
+      compact:true,camera:desk.cameras[id],drawOverlays,
       onCamera:next=>{
         desk.cameras[id]=next;
         readCamera(next);
         desk.queue();
       }
     });
+    desk.renderers.set(id,instance);
     renderer.current=instance;
     readCamera(instance.getCamera());
-    return ()=>instance.destroy();
-  },[id,desk]);
-  useEffect(()=>renderer.current.setCells(cells,palette),[cells]);
-  useEffect(()=>renderer.current.setTool(tool,slot),[tool,slot]);
-  return <section className="viewport" data-view={id} aria-label={title(id)} onPointerDownCapture={()=>{desk.last=id;}}>
-    <div className="view-tools">
-      {tools.map(([t,Icon,name,num])=><button key={t} aria-label={name} title={name+' ('+num+')'}
-        aria-pressed={tool===t} disabled={doc.blocked&&t!=='orbit'} onClick={()=>setTool(id,t)}><Icon/><span>{name}</span></button>)}
+    return ()=>{
+      if(desk.hovered===id)desk.hovered=null;
+      preview(id,null);
+      desk.renderers.delete(id);
+      instance.destroy();
+    };
+  },[id,desk,preview]);
+  useEffect(()=>{renderer.current.setCells(cells,palette);},[cells]);
+  useEffect(()=>{renderer.current.setTool(tool,slot);},[tool,slot]);
+  useEffect(()=>{renderer.current.setMarkers(markers);},[markers]);
+  const {ghost,cursor}=markers;
+  const [,,name]=actions.find(a=>a[0]===tool);
+  return <section className="viewport" data-view={id} aria-label={title(id)}
+    data-tool={tool} data-cursor={cursor.join()} data-ghost={ghost?.point.join()||''}
+    onPointerDownCapture={()=>{desk.last=id;}}>
+    <div className="view-tools" role="group" aria-label="View controls">
       <div className="view-selector">
-        <select aria-label="Camera angle" value={camera.view||'Orbit'} onChange={e=>renderer.current.setView(e.target.value)}>
-          <option value="Orbit">Orbit</option><option>Front</option><option>Side</option><option>Top</option>
+        <select aria-label="Camera angle" value={camera.view||'Orbit'} onChange={e=>{renderer.current.setView(e.target.value);e.target.blur();}}>
+          <option value="Orbit">Orbit</option><option>Front</option><option>Back</option>
+          <option value="Side">Side (+X)</option><option>Left</option><option>Top</option><option>Bottom</option>
         </select><ChevronDown size={13}/>
       </div>
+      <IconButton label={camera.locked?'Unlock rotation':'Lock rotation'} icon={camera.locked?Lock:LockOpen}
+        active={camera.locked} aria-pressed={!!camera.locked} onClick={()=>renderer.current.setCamera({locked:!camera.locked})}/>
       <IconButton label="Toggle grid" icon={Grid3X3} active={camera.grid} aria-pressed={camera.grid}
         onClick={()=>renderer.current.setGrid(!camera.grid)}/>
-      <IconButton label="Reset camera" icon={Focus} onClick={()=>renderer.current.reset()}/>
+      <IconButton label="Focus on 3D cursor" icon={Focus} onClick={()=>renderer.current.focus(cursor)}/>
+      <IconButton label="Frame all" icon={Scan} onClick={()=>renderer.current.frameAll()}/>
+      <IconButton label="Reset camera" icon={RotateCcw} onClick={()=>renderer.current.reset()}/>
     </div>
     <div className="world">
-      <canvas className="space" aria-label="Kestrel voxel model" ref={canvas} tabIndex="0"/>
+      <canvas className="space" aria-label="Kestrel voxel model" ref={canvas} tabIndex="0"
+        onPointerEnter={()=>{desk.hovered=id;}} onPointerMove={()=>{desk.hovered=id;}}
+        onPointerLeave={()=>{if(desk.hovered===id)desk.hovered=null;}}/>
       {doc.blocked&&<div className="stale"><TriangleAlert/>No intersection · Previous model</div>}
-      <div className="position" ref={coords}/>
     </div>
     <div className="view-footer">
-      <span><Mouse size={14}/>{toolHelp[tool]}</span>
+      <span className={ghost?.invalid?'invalid':''}>{ghost?<><Box size={13}/>{ghost.point.map((n,i)=>'XYZ'[i]+' '+n).join('  ')}</>:
+        <><Mouse size={14}/>{name} · Drag to {camera.locked?'pan':'orbit'}</>}</span>
       <IconButton icon={Minus} label="Zoom out" onClick={()=>renderer.current.zoom(-1)}/>
       <output aria-label="Zoom">{Math.round((camera.scale||1)*100)}%</output>
       <IconButton icon={Plus} label="Zoom in" onClick={()=>renderer.current.zoom(1)}/>
@@ -121,4 +143,4 @@ function Viewport({api:{id}}){
   </section>;
 }
 
-export const components={viewport:Viewport,references:References,properties:Properties,palette:Colours,history:Steps};
+export const components={tools:Tools,viewport:Viewport,references:References,properties:Properties,palette:Colours,history:Steps};

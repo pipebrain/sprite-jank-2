@@ -11,8 +11,11 @@ const rad = Math.PI / 180;
 const angles = {
   Orbit: {yaw: 27 * rad, pitch: 16 * rad},
   Front: {yaw: 0, pitch: 0},
+  Back: {yaw: Math.PI, pitch: 0},
   Side: {yaw: Math.PI/2, pitch: 0},
+  Left: {yaw: -Math.PI/2, pitch: 0},
   Top: {yaw: 0, pitch: Math.PI/2},
+  Bottom: {yaw: 0, pitch: -Math.PI/2},
 };
 const home = {...angles.Orbit, view: 'Orbit', scale: 1};
 
@@ -55,7 +58,7 @@ function surface(cells, palette) {
   return {slots, points, colors, visible};
 }
 
-function projection(w, h, ratio, {yaw, pitch, scale}, compact) {
+function projection(w, h, ratio, {yaw, pitch, scale, panX = 0, panY = 0}, compact) {
   const s = Math.sin(yaw), c = Math.cos(yaw);
   const t = Math.sin(pitch), u = Math.cos(pitch);
   // Use a fixed framing box so edits never shift the camera.
@@ -80,19 +83,22 @@ function projection(w, h, ratio, {yaw, pitch, scale}, compact) {
     // Centre around Z=21.6 and move up slightly to accommodate the lower palette.
     floor = .5 * h - clamp(.017 * h, 11 * ratio, 14 * ratio) + 21.6 * unit * u;
   }
+  // Store pan in projected voxel units so zooming and resizing preserve the target.
+  const centerX = .5*w + unit * panX;
+  floor += unit * panY;
   const axes = [[unit*c, unit*t*s], [unit*s, -unit*t*c], [0, -unit*u]];
   const facing = [s*u, -c*u, t];
   const project = (x, y, z) => [
-    .5*w + unit * (c*(x-sx/2) + s*(y-sy/2)),
+    centerX + unit * (c*(x-sx/2) + s*(y-sy/2)),
     floor + unit * (t*(s*(x-sx/2) - c*(y-sy/2)) - u*z),
   ];
   function ground(x, y) {
     if (t < .04) return null;
-    const a = (x - .5*w) / unit, b = (y-floor) / (t*unit);
+    const a = (x-centerX) / unit, b = (y-floor) / (t*unit);
     const p = [Math.floor(sx/2 + c*a + s*b), Math.floor(sy/2 + s*a - c*b), 0];
     return inside(p) ? p : null;
   }
-  return {w, h, floor, unit, s, c, t, axes, facing, project, ground};
+  return {w, h, centerX, floor, unit, s, c, t, axes, facing, project, ground};
 }
 
 // Bias exact edge ties by a fraction of a millionth of a pixel so that
@@ -177,10 +183,10 @@ function footprint(cells) {
 }
 
 function floorPlane(ctx, view, shadow, grid, ratio) {
-  const {w, h, s, c, t, floor, unit} = view;
+  const {w, h, s, c, t, centerX, floor, unit} = view;
   if (t < .01 || floor > h + unit*50*t) return;
   ctx.save();
-  ctx.setTransform(c*unit, s*t*unit, s*unit, -c*t*unit, w/2, floor);
+  ctx.setTransform(c*unit, s*t*unit, s*unit, -c*t*unit, centerX, floor);
   ctx.globalAlpha = Math.min(1, t*8);
   if (grid) {
     const extent = Math.max(30, .68*w/unit);
@@ -228,14 +234,20 @@ function highlight(ctx, view, hit, color, tool, ratio) {
   ctx.restore();
 }
 
-export function createViewport(canvas, onEdit, onHover, {camera: initial, onCamera, compact = false} = {}) {
+export function createViewport(canvas, onEdit, onHover, {
+  camera: initial, onCamera, compact = false, drawOverlays,
+} = {}) {
   const ctx = canvas.getContext('2d');
   const scene = document.createElement('canvas'), back = scene.getContext('2d');
   const {cursor, touchAction} = canvas.style;
   const controller = new AbortController();
-  const camera = {...home, grid:true};
+  const workspace = !!drawOverlays;
+  const defaults = workspace ? {...home, panX:0, panY:0} : home;
+  const camera = {...defaults, grid:true};
+  if (workspace) camera.locked = false;
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag;
   let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
+  let markers = {}, refreshHover = false, shifted = false;
   canvas.style.touchAction = 'none';
 
   function rebuild() {
@@ -245,6 +257,7 @@ export function createViewport(canvas, onEdit, onHover, {camera: initial, onCame
     ratio = Math.min(Math.max(2, window.devicePixelRatio), Math.sqrt(3000000/(width*height)));
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (!image || image.width !== w || image.height !== h) {
+      refreshHover = workspace;
       canvas.width = scene.width = w;
       canvas.height = scene.height = h;
       image = back.createImageData(w,h);
@@ -259,7 +272,7 @@ export function createViewport(canvas, onEdit, onHover, {camera: initial, onCame
     dirty = false;
   }
 
-  function pick(event) {
+  function pick(event, action = tool) {
     if (dirty) rebuild();
     if (!view || dirty || !event) return null;
     const rect = canvas.getBoundingClientRect();
@@ -271,25 +284,41 @@ export function createViewport(canvas, onEdit, onHover, {camera: initial, onCame
     let point;
     if (id) {
       point = model.points[Math.floor(id/6)].slice();
-      if (tool === 'add') point[axis] += id%2 ? 1 : -1;
-    } else if (tool === 'add') {
+      if (action === 'add') point[axis] += id%2 ? 1 : -1;
+    } else if (action === 'add' || (workspace && action === 'cursor')) {
       point = view.ground(x,y);
     }
-    if (!point || !inside(point) || (tool === 'add' && model.slots[address(point)])) return null;
+    // The workspace can preview an out-of-grid Add, but never commit it.
+    if (!point || (!workspace && !inside(point)) || (action === 'add' && model.slots[address(point)])) return null;
     return {point, axis};
   }
 
+  function activeTool() { return shifted && tool !== 'orbit' ? 'cursor' : tool; }
+  function updateShift(e) {
+    if (!workspace || shifted === e.shiftKey) return;
+    shifted = e.shiftKey;
+    if (!pointer) return;
+    refreshHover = true;
+    request(false);
+  }
   function draw() {
     frame = 0;
-    const hit = pick(drag?.moving ? null : pointer);
+    const action = activeTool();
+    const hit = pick(drag?.moving ? null : pointer,action);
     const current = hit ? address(hit.point) : 0;
-    if (previous !== current) onHover(hit?.point ?? null);
+    const notify = previous !== current || (hit && refreshHover);
     previous = current;
+    refreshHover = false;
+    if (notify) {
+      if (workspace) onHover(hit?.point ?? null,action);
+      else onHover(hit?.point ?? null);
+    }
     canvas.style.cursor = drag?.moving ? 'grabbing' : tool === 'orbit' ? 'grab' : 'crosshair';
     if (!view || dirty) return;
     ctx.clearRect(0,0,view.w,view.h);
     ctx.drawImage(scene,0,0);
-    if (hit && tool !== 'orbit') highlight(ctx,view,hit,palette[slot],tool,ratio);
+    if (workspace) drawOverlays(ctx,view,model,ids,ratio,markers);
+    else if (hit && tool !== 'orbit') highlight(ctx,view,hit,palette[slot],tool,ratio);
   }
   function request(rebuildScene = true) {
     dirty ||= rebuildScene;
@@ -301,39 +330,101 @@ export function createViewport(canvas, onEdit, onHover, {camera: initial, onCame
     const view = Object.hasOwn(angles,next.view) ? next.view : camera.view;
     const base = view !== camera.view ? angles[view] : camera;
     const yaw = Number.isFinite(next.yaw) ? next.yaw : base.yaw;
-    const pitch = Number.isFinite(next.pitch) ? clamp(next.pitch,-1.45,Math.PI/2) : base.pitch;
+    const minPitch = workspace || view === 'Bottom' ? -Math.PI/2 : -1.45;
+    const pitch = Number.isFinite(next.pitch) ? clamp(next.pitch,minPitch,Math.PI/2) : base.pitch;
     const scale = Number.isFinite(next.scale) ? clamp(next.scale,.45,3.5) : camera.scale;
     const grid = typeof next.grid === 'boolean' ? next.grid : camera.grid;
-    if (camera.yaw === yaw && camera.pitch === pitch && camera.scale === scale &&
-        camera.grid === grid && camera.view === view) return;
+    const panX = Number.isFinite(next.panX) ? next.panX : camera.panX;
+    const panY = Number.isFinite(next.panY) ? next.panY : camera.panY;
+    const locked = typeof next.locked === 'boolean' ? next.locked : camera.locked;
+    const moved = camera.yaw !== yaw || camera.pitch !== pitch || camera.scale !== scale ||
+      (workspace && (camera.panX !== panX || camera.panY !== panY));
+    if (!moved && camera.grid === grid && camera.view === view && (!workspace || camera.locked === locked)) return;
     Object.assign(camera,{yaw,pitch,scale,grid,view});
+    if (workspace) Object.assign(camera,{panX,panY,locked});
+    if (workspace && moved) refreshHover = true;
     request();
     if (notify) onCamera?.(getCamera());
   }
   setCamera(initial,false);
-  function zoom(delta) { setCamera({scale: camera.scale * 1.17 ** delta}); }
+  function zoom(delta, event) {
+    const scale = clamp(camera.scale * 1.17 ** delta,.45,3.5);
+    if (!workspace || !event) return setCamera({scale});
+    if (dirty) rebuild();
+    if (!view || dirty) return;
+    // Keep the projected location under the wheel fixed at the new scale.
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX-rect.left) * view.w/rect.width - view.w/2;
+    const y = (event.clientY-rect.top) * view.h/rect.height - view.h/2;
+    const deltaUnit = (camera.scale/scale-1)/view.unit;
+    setCamera({scale, panX:camera.panX+x*deltaUnit, panY:camera.panY+y*deltaUnit});
+  }
+  function frameAll() {
+    const frame = {scale:1,panX:0,panY:0};
+    if (workspace && model && view) {
+      // Keep the default framing unless edits extend past its margins.
+      const fit = projection(view.w,view.h,ratio,{...camera,...frame},compact);
+      const halfWidth = fit.axes.reduce((r,[x]) => r + Math.abs(x)/2,0);
+      const halfHeight = fit.axes.reduce((r,[,y]) => r + Math.abs(y)/2,0);
+      for (const i of model.visible) {
+        const [x,y,z] = model.points[i];
+        const [u,v] = fit.project(x+.5,y+.5,z+.5);
+        frame.scale = Math.min(frame.scale,
+          .48*fit.w/(Math.abs(u-fit.w/2)+halfWidth),
+          .48*fit.h/(Math.abs(v-fit.h/2)+halfHeight));
+      }
+    }
+    setCamera(frame);
+  }
+  function focus(xyz) {
+    if (!workspace) return;
+    if (dirty) rebuild();
+    if (!view || dirty) return;
+    const hover = xyz ?? pick(pointer,activeTool())?.point;
+    const p = hover && inside(hover) ? hover : markers.cursor;
+    if (!p || !inside(p)) return;
+    const [x,y] = view.project(p[0]+.5,p[1]+.5,p[2]+.5);
+    setCamera({scale:Math.max(2,camera.scale),
+      panX:camera.panX+(view.w/2-x)/view.unit,panY:camera.panY+(view.h/2-y)/view.unit});
+  }
   const resize = new ResizeObserver(() => request());
   resize.observe(canvas);
   const listen = (type, fn) => canvas.addEventListener(type, fn, {signal:controller.signal, passive:false});
   listen('wheel', e => {
     if (!e.deltaY || e.ctrlKey) return;
     e.preventDefault();
-    zoom(clamp(-e.deltaY/(e.deltaMode ? 3 : 95), -2, 2));
+    if (workspace) { pointer = e; updateShift(e); }
+    zoom(clamp(-e.deltaY/(e.deltaMode ? 3 : 95), -2, 2),e);
   });
   listen('pointerdown', e => {
-    if (!e.isPrimary || e.button !== 0 || drag) return;
+    if (!e.isPrimary || (e.button !== 0 && !(workspace && e.button === 1)) || drag) return;
+    if (workspace) {
+      e.preventDefault();
+      canvas.focus({preventScroll:true});
+      updateShift(e);
+      if (dirty) rebuild();
+      if (!view || dirty) return;
+    }
     canvas.setPointerCapture(e.pointerId);
-    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, yaw:camera.yaw, pitch:camera.pitch};
+    drag = {id:e.pointerId, button:e.button, x:e.clientX, y:e.clientY, yaw:camera.yaw, pitch:camera.pitch};
+    if (workspace && (shifted || camera.locked)) {
+      const rect = canvas.getBoundingClientRect();
+      drag.pan = {x:camera.panX, y:camera.panY, dx:view.w/rect.width/view.unit, dy:view.h/rect.height/view.unit};
+    }
     pointer = e;
     request(false);
   });
   listen('pointermove', e => {
     if (!e.isPrimary || (drag && drag.id !== e.pointerId)) return;
     pointer = e;
+    updateShift(e);
     if (drag) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.hypot(dx,dy) > 4) drag.moving = true;
-      if (drag.moving) {
+      if (drag.moving && drag.pan) {
+        const pan = drag.pan;
+        setCamera({panX: pan.x + dx*pan.dx, panY: pan.y + dy*pan.dy});
+      } else if (drag.moving) {
         setCamera({yaw: drag.yaw - dx*.009, pitch: drag.pitch + dy*.007, view:'Orbit'});
       }
     }
@@ -341,19 +432,43 @@ export function createViewport(canvas, onEdit, onHover, {camera: initial, onCame
   });
   listen('pointerup', e => {
     if (!drag || drag.id !== e.pointerId) return;
-    const click = !drag.moving && Math.hypot(e.clientX-drag.x,e.clientY-drag.y) <= 4;
+    const click = drag.button === 0 && !drag.moving && Math.hypot(e.clientX-drag.x,e.clientY-drag.y) <= 4;
     drag = null;
     pointer = e.pointerType === 'touch' ? null : e;
-    if (click && tool !== 'orbit') {
-      const hit = pick(e);
-      if (hit) onEdit(hit.point,tool === 'erase' ? 0 : slot);
+    updateShift(e);
+    const action = activeTool();
+    if (click && action !== 'orbit') {
+      const hit = pick(e,action);
+      if (hit && inside(hit.point)) {
+        const color = action === 'erase' ? 0 : slot;
+        if (workspace) onEdit(hit.point,color,action);
+        else onEdit(hit.point,color);
+      }
     }
     request(false);
   });
-  listen('lostpointercapture', e => {
-    if (drag?.id === e.pointerId) { drag = pointer = null; request(false); }
-  });
-  listen('pointerleave', () => { pointer = null; request(false); });
+  function leave() {
+    pointer = null;
+    if (workspace && previous) {
+      previous = 0;
+      onHover(null,activeTool());
+    }
+    request(false);
+  }
+  function cancel() {
+    drag = null;
+    leave();
+    shifted = false;
+  }
+  listen('lostpointercapture', e => { if (drag?.id === e.pointerId) cancel(); });
+  listen('pointerleave',leave);
+  if (workspace) {
+    listen('pointercancel',cancel);
+    listen('blur',cancel);
+    window.addEventListener('blur',cancel,{signal:controller.signal});
+    window.addEventListener('keydown',updateShift,{signal:controller.signal});
+    window.addEventListener('keyup',updateShift,{signal:controller.signal});
+  }
   return {
     setCells(cells, colors) {
       palette = colors;
@@ -361,11 +476,18 @@ export function createViewport(canvas, onEdit, onHover, {camera: initial, onCame
       shadow = footprint(cells);
       request();
     },
-    setTool(name, color) { tool = name; slot = color; request(false); },
+    setTool(name, color) {
+      if (workspace && (tool !== name || slot !== color)) refreshHover = true;
+      tool = name; slot = color;
+      request(false);
+    },
+    setMarkers(next) { markers = next ?? {}; request(false); },
     getCamera,
     setCamera,
     setView(view) { if (Object.hasOwn(angles,view)) setCamera({...angles[view],view}); },
-    reset() { setCamera(home); },
+    reset() { setCamera(defaults); },
+    frameAll,
+    focus,
     zoom,
     turn(degrees) {
       if (degrees && Number.isFinite(degrees)) {

@@ -1,6 +1,6 @@
 // Layout and camera state are local to this browser. Never persist the model here.
 const key='spritejank.kestrel.layout.v1';
-export const kinds=['viewport','references','properties','palette','history'];
+export const kinds=['viewport','tools','references','properties','palette','history'];
 export const isView=id=>/^viewport(?:-[1-9]\d*)?$/.test(id);
 export const kind=id=>isView(id)?'viewport':id;
 export function title(id){
@@ -9,21 +9,25 @@ export function title(id){
 }
 
 function add(api,id,ref,direction,dimensions={}){
+  const position=ref?{referencePanel:ref,direction}:direction?{direction}:undefined;
   return api.addPanel({
     id,component:kind(id),title:title(id),minimumWidth:isView(id)?218:158,
     minimumHeight:isView(id)?165:84,...dimensions,
-    ...(ref?{position:{referencePanel:ref,direction}}:{})
+    ...(position?{position}:{})
   });
 }
 
 function preset(api,quad){
   const scene=add(api,'viewport');
   if(quad){
-    const side=add(api,'viewport-2',scene,'right');
+    const toolsWidth=Math.max(180,Math.min(220,innerWidth*.15));
+    add(api,'tools',scene,'left',{initialWidth:toolsWidth});
+    const side=add(api,'viewport-2',scene,'right',{initialWidth:(api.width-toolsWidth)/2});
     add(api,'viewport-3',scene,'below');
     add(api,'viewport-4',side,'below');
   }else{
-    add(api,'references',scene,'left',{initialWidth:Math.max(192,Math.min(292,innerWidth*.18))});
+    const refs=add(api,'references',scene,'left',{initialWidth:Math.max(192,Math.min(292,innerWidth*.18))});
+    add(api,'tools',refs,'above',{initialHeight:227});
     const props=add(api,'properties',scene,'right',{initialWidth:Math.max(250,Math.min(344,innerWidth*.223))});
     add(api,'history',props,'within',{inactive:true});
     add(api,'palette',scene,'below',{initialHeight:104});
@@ -52,7 +56,7 @@ export function createLayout(){
   const saved=load('.saved');
   const desk={
     api:null, current:load(), saved, cameras:{}, last:'viewport', name:'Reconstruction',
-    attached:[], publish:()=>{}, timer:0,
+    renderers:new Map(), hovered:null, attached:[], publish:()=>{}, timer:0,
     detach(){
       clearTimeout(this.timer);
       this.attached.forEach(item=>item.dispose());
@@ -82,6 +86,8 @@ export function createLayout(){
           this.name=snapshot.name;
           this.cameras=structuredClone(snapshot.cameras||{});
           api.fromJSON(snapshot.tree);
+          // Give layouts saved before Tools existed a shared toolbar once.
+          if(!snapshot.toolsVersion && api.panels.length && !api.getPanel('tools'))this.open('tools');
           this.queue();
           return;
         }catch{api.clear();}
@@ -102,7 +108,7 @@ export function createLayout(){
       clearTimeout(this.timer);
       const cameras={};
       for(const panel of api.panels)if(isView(panel.id))cameras[panel.id]=this.cameras[panel.id];
-      this.current=structuredClone({name:this.name,cameras,tree:api.toJSON()});
+      this.current=structuredClone({name:this.name,toolsVersion:1,cameras,tree:api.toJSON()});
       if(named)this.saved=this.current;
       const wasTemporary=this.temporary;
       try{
@@ -117,10 +123,18 @@ export function createLayout(){
       if(api.hasMaximizedGroup())api.exitMaximizedGroup();
       const panel=api.getPanel(id);
       if(panel){panel.api.setActive();return;}
+      if(id==='tools'){
+        const refs=api.getPanel('references');
+        // With no reference column, dock along the entire workspace edge.
+        // Splitting the first viewport would distort just one quadrant.
+        if(refs)add(api,id,refs,'above',{initialHeight:227});
+        else add(api,id,null,api.panels.length?'left':undefined,{initialWidth:205});
+        return;
+      }
       const scene=api.getPanel(this.last)||api.panels.find(p=>isView(p.id))||api.activePanel;
       if(!ref){
         ref=scene;
-        direction=id==='references'?'left':id==='palette'?'below':'right';
+        direction=!ref?undefined:id==='references'?'left':id==='palette'?'below':'right';
         if(id==='history'||id==='properties'){
           const pair=api.getPanel(id==='history'?'properties':'history');
           if(pair){ref=pair;direction='within';}

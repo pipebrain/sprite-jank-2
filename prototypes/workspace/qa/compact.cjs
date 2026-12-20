@@ -21,6 +21,7 @@ async function check(browser) {
   const tap = name => button(name).tap();
   const selected = async name => assert.equal(await button(name).getAttribute('aria-pressed'), 'true', name);
   const model = page.getByLabel('Kestrel voxel model');
+  const activeTool = async name => assert.equal(await page.locator('[data-view]').getAttribute('data-tool'),name);
   async function snapshot() {
     const [download] = await Promise.all([page.waitForEvent('download'), tap('Export JSON')]);
     return JSON.parse(await fs.readFile(await download.path(), 'utf8'));
@@ -32,7 +33,7 @@ async function check(browser) {
   await tap('Palette');
   await tap('Use Signal red');
   await selected('Model');
-  await selected('Paint');
+  await activeTool('paint');
   await model.tap();
   const painted = await snapshot();
   assert.equal(painted.cells.length, clean.cells.length);
@@ -40,8 +41,9 @@ async function check(browser) {
   assert.equal(painted.edits[0][3], clean.names.indexOf('Signal red'));
   assert(painted.cells.some(cell => cell.every((n,i) => n === painted.edits[0][i])));
 
+  await tap('Tools');
   await tap('Erase');
-  await selected('Erase');
+  await activeTool('erase');
   await model.tap();
   assert.equal((await snapshot()).cells.length, clean.cells.length - 1);
   await tap('History');
@@ -93,8 +95,9 @@ async function check(browser) {
   const swatches = page.getByLabel('Kestrel palette').getByRole('button');
   for (const size of [{width:844, height:390}, {width:568, height:320}]) {
     await page.setViewportSize(size);
-    await tap('Orbit');
-    await selected('Orbit');
+    await tap('Tools');
+    await tap('Select');
+    await activeTool('select');
     await tap('Palette');
     await swatches.first().waitFor();
     const clipped = await swatches.evaluateAll(buttons => buttons.filter(button => {
@@ -104,7 +107,7 @@ async function check(browser) {
     assert.deepEqual(clipped, [], 'Clipped landscape swatches at width ' + size.width);
     await swatches.first().tap();
     await selected('Model');
-    await selected('Paint');
+    await activeTool('paint');
     await tap('Palette');
     await swatches.last().tap();
     await selected('Model');

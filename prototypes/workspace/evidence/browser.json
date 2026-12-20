@@ -1,5 +1,5 @@
 {
-  "chromium": "141.0.7390.37",
+  "chromium": "159.0.8154.110",
   "runs": [
     {
       "mode": "standalone",
@@ -18,8 +18,8 @@
       "mode": "static",
       "requests": [
         "index.html",
-        "assets/index-C98JPf4l.js",
-        "assets/index-B8v5HHYX.css",
+        "assets/index-DdIk-czu.js",
+        "assets/index-Bhmc-vPQ.css",
         "assets/worker-BzDkHSfj.js",
         "assets/carve_bg-DF_Sj0SY.wasm"
       ],

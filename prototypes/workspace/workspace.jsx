@@ -5,9 +5,10 @@ import {
   Upload,ChevronDown,Check,PanelsTopLeft,Columns2,Rows2,PanelTop,Plus,
   RotateCcw,BookOpen,Box,LayoutGrid,FileText,Save,FolderOpen,MousePointer2,Menu
 } from 'lucide-react';
-import {launch,Logo,IconButton,Dialog,save,tools} from './studio.jsx';
+import {launch,Logo,IconButton,Dialog,save} from './studio.jsx';
 import {notices} from './generated.js';
 import {size} from './model.js';
+import {useEditing,actions} from './editing.jsx';
 import {Session,components,icons} from './panels.jsx';
 import {createLayout,isView,kind,kinds,title} from './layout.js';
 import 'dockview/dist/styles/dockview.css';
@@ -111,8 +112,12 @@ function LayoutHelp({dismiss}){
       <p>Drag a title to an edge to split the space, or drop it in the centre to group panels as tabs. Drag dividers to resize. The three-dot menu also offers these actions.</p>
       <h3>Make room to work</h3>
       <p>Double-click a title to maximize it. Press Escape to restore. Close a panel with × and reopen it from Window. Closing panels leaves the model intact.</p>
-      <h3>Compare angles</h3>
-      <p>Use Window → New 3D Viewport. Each view has its own tool, camera and grid. Keys 1–4 change tools in the active viewport. Palette targets the last viewport you used. Pin Properties to keep editing one reference while selecting another.</p>
+      <h3>One tool, multiple angles</h3>
+      <p>Open Four views or use Window → New 3D Viewport. Select, Add, Erase and Paint (1–4) apply in every viewport. The ghost previews the same cells everywhere. Dashes indicate hidden cells or an invalid target.</p>
+      <h3>Place the 3D cursor</h3>
+      <p>Shift-click a voxel, choose 3D Cursor (C) or enter XYZ in Tools. The orange ring stays put as the ghost follows your pointer. Select a voxel to mark it in cyan. Escape clears the selection.</p>
+      <h3>Navigate each view</h3>
+      <p>Drag to orbit, Shift-drag to pan and scroll to zoom at the pointer. Lock rotation to pan with a normal drag. Press F to focus the hovered cell or the cursor. Home frames the model.</p>
       <h3>Keep your layout</h3>
       <p>The browser remembers your desktop layout when local storage is available. Save a named workspace before trying another layout. Export JSON to keep a copy of your model before reloading or closing the page.</p>
     </div>
@@ -179,24 +184,17 @@ function Compact({screen,go}){
 }
 
 function Workspace(state){
-  const {doc,cells,busy,setSlot,historyStep,modal,show}=state;
+  const {doc,cells,busy,historyStep,modal,show}=state;
   const [desk]=useState(createLayout);
   const [compact,narrow]=useState(small.matches),[screen,go]=useState('viewport');
   const [menu,setMenu]=useState(null),[popupType,dialog]=useState(null);
-  const [pinned,pin]=useState(null),[modes,setModes]=useState({});
+  const [pinned,pin]=useState(null);
+  const editing=useEditing(state,compact,go);
   const [,refresh]=useState(0);
   desk.publish=()=>refresh(n=>n+1);
   const popup=(e,items)=>setMenu(menu?.trigger===e.currentTarget?null:{
     trigger:e.currentTarget,anchor:e.currentTarget.getBoundingClientRect(),items
   });
-  const toolFor=id=>modes[id]||'orbit';
-  const setTool=(id,mode)=>setModes(last=>({...last,[id]:mode}));
-  function choose(slot){
-    setSlot(slot);
-    const id=compact?'viewport':desk.api.getPanel(desk.last)?.id||desk.api.panels.find(p=>isView(p.id))?.id;
-    if(id&&toolFor(id)!=='add'&&!doc.blocked)setTool(id,'paint');
-    if(compact)go('viewport');
-  }
   useEffect(()=>{
     const resize=()=>{
       if(small.matches){
@@ -222,10 +220,10 @@ function Workspace(state){
   useEffect(()=>{
     function key(e){
       if(menu||popupType||modal||e.target.closest('input,select,textarea'))return;
-      const id=compact?screen:desk.api?.activePanel?.id;
+      const id=compact?screen:desk.hovered||desk.api?.activePanel?.id;
       if(e.key==='Escape'){
         if(desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();
-        else if(isView(id))setTool(id,'orbit');
+        else editing.deselect();
         return;
       }
       if(e.metaKey||e.ctrlKey){
@@ -235,7 +233,15 @@ function Workspace(state){
         }
         return;
       }
-      if(!doc.blocked&&isView(id)&&/^[1-4]$/.test(e.key))setTool(id,tools[+e.key-1][0]);
+      if(e.altKey)return;
+      const action=actions.find(([, , ,key])=>key===e.key.toUpperCase());
+      if(action)editing.activate(action[0]);
+      if(isView(id)&&(e.key==='Home'||e.key.toLowerCase()==='f')){
+        e.preventDefault();
+        const view=desk.renderers.get(id);
+        if(e.key==='Home')view?.frameAll();
+        else view?.focus();
+      }
       if(e.key==='?')show('help');
     }
     window.addEventListener('keydown',key);
@@ -250,7 +256,7 @@ function Workspace(state){
     desk.persist(true);
     dismiss();
   }
-  return <Session.Provider value={{...state,pinned,pin,desk,choose,toolFor,setTool,popup,compact,screen,go,dialog}}>
+  return <Session.Provider value={{...state,...editing,pinned,pin,desk,popup,compact,screen,go,dialog}}>
     <div className={'workbench'+(compact?' compact':'')} aria-busy={busy}>
       <AppBar/>
       {compact?<Compact screen={screen} go={go}/>:<div className="desktop">
@@ -262,6 +268,8 @@ function Workspace(state){
         <span className={doc.blocked?'problem':''}><i/>{busy?'Rebuilding…':doc.blocked?'Check alignment':'WASM ready'}</span>
         <span>{size.join(' × ')}</span><span data-testid="count">{cells.length.toLocaleString('en-US')} voxels</span>
         <span className="edits">{doc.edits.size} edited</span>
+        {!compact&&<span className="workspace-tool">{actions.find(a=>a[0]===editing.tool)[2]}
+          <b>{editing.markers.ghost?'Ghost':'Cursor'} {(editing.markers.ghost?.point||editing.markers.cursor).join(' · ')}</b></span>}
         {!compact&&<button onClick={()=>dialog('guide')}><MousePointer2/>{desk.temporary?'Session layout only':'Drag titles to arrange panels'}</button>}
       </footer>
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}

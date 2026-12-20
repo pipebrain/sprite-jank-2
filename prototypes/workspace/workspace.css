@@ -201,3 +201,79 @@ body {overflow:hidden}
   .desktop .dv-tab .panel-title {padding:0 6px}
   .desktop .dv-tab .panel-title svg {display:none}
 }
+
+/* Shared editing controls can be a full column or a short horizontal panel. */
+.toolbox {width:100%;height:100%;overflow:auto;container-type:size;background:var(--panel);padding:14px;
+  font-size:12px;display:flex;flex-direction:column;gap:16px}
+.toolbox>* {flex-shrink:0}
+.tool-grid {display:grid;gap:4px}
+.tool-grid button {height:34px;padding:0 10px;gap:10px;justify-content:flex-start;color:#ccd4de}
+.tool-grid kbd {margin-left:auto;font:11px var(--mono);opacity:.7}
+.tool-grid [aria-pressed=true] {background:#473329;border-color:#805337;color:#ffb079}
+.tool-grid button[aria-pressed=true]:hover {background:#5a3927;color:#ffc497}
+.tool-heading,.brush-row,.brush-row label,.xyz,.xyz label {display:flex;align-items:center}
+.brush-row {gap:9px}
+.brush-row label {font-weight:530;justify-content:space-between;flex:1;gap:7px;color:#c3cbd6}
+.brush-row select {width:auto;margin:0;padding:0 5px;height:29px;font:11px var(--mono);color:#d9e2ed}
+.brush-colour {width:27px;height:27px;box-shadow:0 0 0 1px #ffffff30 inset}
+.tool-heading {font-weight:570;gap:6px;height:26px}
+.tool-heading>svg {color:#b3c1d2;height:15px;width:15px}
+.tool-heading .icon {width:23px;height:24px}
+.tool-heading .icon svg {width:14px}
+.tool-heading .icon:first-of-type,.tool-heading small {margin-left:auto}
+.toolbox .tool-colours,.cursor-controls,.target-info {border-top:1px solid var(--line);padding-top:12px}
+.toolbox .palette {padding:8px 3px 4px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.toolbox .palette button {width:100%;aspect-ratio:1;max-height:38px}
+.cursor-controls .tool-heading>svg {color:var(--orange)}
+.xyz {margin-top:7px;gap:5px}
+.xyz label {gap:1px;background:#15181d;border:1px solid #393f48;flex:1;min-width:0;border-radius:5px;
+  height:30px;font:11px var(--mono);padding-left:6px;color:#a8b1bf}
+.xyz input {font:12px var(--mono);background:none;border:none;min-width:0;width:100%;color:#f6f7ff;text-align:center}
+.xyz input:focus-visible {outline:none}
+.xyz label:focus-within {border-color:var(--orange)}
+.toolbox p {font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:8px}
+.target-info output {display:block;background:#141820;color:#ccd8e6;font:12px var(--mono);text-align:center;padding:9px 2px;
+  border-radius:5px;margin-top:6px}
+.target-info .invalid,.view-footer span.invalid {color:#ff7588}
+@container (max-height:610px){
+  .target-info {display:none}
+  .tool-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tool-grid button:last-child {grid-column:1/-1}
+  .tool-grid button {justify-content:center;font-size:11px;padding:0 3px;gap:5px}
+  .tool-grid kbd {display:none}
+}
+@container (max-height:395px){
+  .toolbox .tool-colours,.cursor-controls p {display:none}
+  .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .tool-grid button:last-child {grid-column:auto}
+  .tool-grid button span {display:none}
+  .cursor-controls {padding-top:8px}
+}
+@container (max-width:154px){
+  .brush-row label {font-size:0;gap:0}
+  .brush-row select {width:100%}
+  .tool-heading {gap:2px}
+  .tool-heading>svg {display:none}
+  .tool-grid kbd {display:none}
+}
+.workbench .view-tools {gap:4px;padding:0 8px}
+.view-tools .view-selector {margin:0 auto 0 0}
+.view-selector select {width:91px}
+.view-tools .icon {border-color:transparent}
+.view-footer span {font-variant-numeric:tabular-nums;white-space:pre}
+.workbench .viewport {grid-template-rows:39px minmax(0,1fr) 31px}
+.status .workspace-tool {color:var(--orange)}
+.workspace-tool b {color:#b8c5d3;font-weight:400;margin-left:16px}
+@container (max-width:275px){
+  .workbench .view-tools {padding:0 3px;gap:0}
+  .view-tools .view-selector select {width:72px;font-size:11px}
+}
+@media(max-width:1050px){
+  .workbench .status button {font-size:0}
+}
+.compact .switcher button {padding:0;min-width:0}
+.compact .toolbox {padding:16px max(16px,calc((100vw - 340px)/2))}
+.compact .tool-grid button {height:39px}
+@media(max-height:455px){
+  .compact .toolbox {padding:6px 14px;gap:6px}
+}

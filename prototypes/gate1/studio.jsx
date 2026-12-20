@@ -131,7 +131,7 @@ function Importer({initial,dismiss,apply}) {
     </div>
   </Dialog>;
 }
-function Help({dismiss}) {
+function Help({dismiss,workspace}) {
   return <Dialog title="Reconstruction guide" dismiss={dismiss}>
     <div className="bodytext">
       <h3>Start with three silhouettes</h3>
@@ -139,7 +139,7 @@ function Help({dismiss}) {
       <h3>Correct a reference</h3>
       <p>Try the shifted side example. Raise X to move right or Y to move down. Pink marks missing pixels and cyan marks excess. Edit a mask or hide a view to relax the intersection. Changes rebuild automatically and keep voxel edits at their coordinates.</p>
       <h3>Edit the model</h3>
-      <p>Drag to orbit and scroll to zoom. Keys 1–4 select orbit, add, erase or paint. Click a face to edit. Use ⌘/Ctrl Z to undo, Shift Z with the same modifier to redo. History keeps 64 steps in this session.</p>
+      <p>Drag to orbit and scroll to zoom. {workspace?'Use 1–4 for Select, Add, Erase and Paint. Shift-click to place the shared 3D cursor. Shift-drag to pan.':'Keys 1–4 select orbit, add, erase or paint.'} Click a face to edit. Use ⌘/Ctrl Z to undo, Shift Z with the same modifier to redo. History keeps 64 steps in this session.</p>
       <h3>Read the scores</h3>
       <p>IoU divides overlap by the union. Silhouettes compare visible coverage, including missing pixels outside the grid. 3D occupancy compares filled cells to the hidden original, regardless of colour. Imported PNGs disable this comparison.</p>
       <p>Export saves a JSON snapshot of the inputs, current cells and scores. Changes stay in memory until you close the page.</p>
@@ -322,10 +322,13 @@ function Studio({initial,pristine,solve,Workspace}) {
     pick(shift?1:0);selectTool('orbit');build(example(pristine,shift),true);
   }
   function choose(s){setSlot(s);if(tool!=='add'&&!doc.blocked) selectTool('paint');}
-  function edit(xyz,s,mode){
+  function edit(xyz,s,mode,points=[xyz]){
     if(!busyRef.current)dispatch(d=>{
-      const next=editCell(d,xyz,s);
-      return next===d?d:{...next,label:tools.find(t=>t[0]===mode)[2]+' voxel · '+xyz.join(', ')};
+      // One brush application produces a single history entry.
+      const next=points.reduce((state,p)=>editCell(state,p,s),d);
+      const label=tools.find(t=>t[0]===mode)[2];
+      const count=points.length===1?'voxel':points.length+' voxels';
+      return next===d?d:{...next,label:label+' '+count+' · '+xyz.join(', ')};
     });
   }
   function exportModel(){
@@ -384,7 +387,7 @@ function Studio({initial,pristine,solve,Workspace}) {
     </footer>
     </main>}
     {error&&<div role="alert" className="toast">{error}<IconButton icon={X} label="Dismiss" onClick={()=>setError('')}/></div>}
-    {modal==='help'&&<Help dismiss={dismiss}/>}
+    {modal==='help'&&<Help dismiss={dismiss} workspace={!!Workspace}/>}
     {modal==='import'&&<Importer initial={active} dismiss={dismiss} apply={(i,r)=>{dismiss();pick(i);update({...r,shifted:false,modified:false},i);}}/>}
     {modal==='mask'&&<MaskEditor source={doc.refs[maskIndex]} view={views[maskIndex]} slot={slot} dismiss={dismiss}
       apply={slots=>{dismiss();update({slots,modified:true,enabled:true},maskIndex);}}/>}
