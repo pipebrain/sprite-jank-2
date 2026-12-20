@@ -67,18 +67,25 @@ export function cameraPlane(camera) {
   return {s,c,t,u, right:[c,s,0], down:[t*s,-t*c,-u], center:[sx/2,sy/2,22.5-3*t]};
 }
 
-function projection(w, h, ratio, camera, compact) {
+// Pixels per voxel at 100% zoom. Use the same fit for the canvas and for
+// measuring each pane's available space in CSS pixels before linking.
+function compactUnit(w, h, {s,c,t,u}) {
+  const width = 30 * Math.abs(c) + 16 * Math.abs(s);
+  const depth = 16 * Math.abs(c) + 30 * Math.abs(s);
+  return Math.min(.92 * w / width, .87 * h / (45 * u + 16 * Math.abs(t)),
+    .96 * h / (45 * u + depth * Math.abs(t)));
+}
+
+function projection(w, h, ratio, camera, compact, linkedUnit) {
   const {scale, panX = 0, panY = 0} = camera;
-  const {s,c,t,u,center} = cameraPlane(camera);
+  const plane = cameraPlane(camera);
+  const {s,c,t,u,center} = plane;
   // Use a fixed framing box so edits never shift the camera.
   let unit, floor;
   if (compact) {
     // The dock holds its own controls. Fit Kestrel's 30 × 16 × 45 silhouette
     // and allow for the boots projecting towards us as the camera tilts.
-    const width = 30 * Math.abs(c) + 16 * Math.abs(s);
-    const depth = 16 * Math.abs(c) + 30 * Math.abs(s);
-    unit = scale * Math.min(.92 * w / width, .87 * h / (45 * u + 16 * Math.abs(t)),
-      .96 * h / (45 * u + depth * Math.abs(t)));
+    unit = scale * (linkedUnit ? linkedUnit * ratio : compactUnit(w,h,plane));
     floor = .5 * h + center[2] * unit * u;
   } else {
     // Reserve room for overlay controls and the full footprint at high pitch.
@@ -244,7 +251,7 @@ function highlight(ctx, view, hit, color, tool, ratio) {
 }
 
 export function createViewport(canvas, onEdit, onHover, {
-  camera: initial, onCamera, onNavigate, compact = false, drawOverlays,
+  camera: initial, onCamera, onNavigate, onResize, compact = false, drawOverlays,
 } = {}) {
   const ctx = canvas.getContext('2d');
   const scene = document.createElement('canvas'), back = scene.getContext('2d');
@@ -254,7 +261,7 @@ export function createViewport(canvas, onEdit, onHover, {
   const defaults = workspace ? {...home, panX:0, panY:0} : home;
   const camera = {...defaults, grid:true};
   if (workspace) camera.locked = false;
-  let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag;
+  let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag, linkedUnit;
   let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
   let markers = {}, refreshHover = false, shifted = false;
   canvas.style.touchAction = 'none';
@@ -273,7 +280,7 @@ export function createViewport(canvas, onEdit, onHover, {
       pixels = new Uint32Array(image.data.buffer);
       ids = new Uint32Array(w*h);
     }
-    view = projection(w,h,ratio,camera,compact);
+    view = projection(w,h,ratio,camera,compact,linkedUnit);
     renderModel(view,model,pixels,ids);
     back.putImageData(image,0,0);
     back.globalCompositeOperation = 'destination-over';
@@ -379,7 +386,7 @@ export function createViewport(canvas, onEdit, onHover, {
     const frame = {scale:1,panX:0,panY:0};
     if (workspace && model && view) {
       // Keep the default framing unless edits extend past its margins.
-      const fit = projection(view.w,view.h,ratio,{...camera,...frame},compact);
+      const fit = projection(view.w,view.h,ratio,{...camera,...frame},compact,linkedUnit);
       const halfWidth = fit.axes.reduce((r,[x]) => r + Math.abs(x)/2,0);
       const halfHeight = fit.axes.reduce((r,[,y]) => r + Math.abs(y)/2,0);
       for (const i of model.visible) {
@@ -406,7 +413,10 @@ export function createViewport(canvas, onEdit, onHover, {
     setCamera({scale:Math.max(2,camera.scale),
       panX:camera.panX+(view.w/2-x)/view.unit,panY:camera.panY+(view.h/2-y)/view.unit},true,{focus:p});
   }
-  const resize = new ResizeObserver(() => request());
+  const resize = new ResizeObserver(() => {
+    request();
+    onResize?.();
+  });
   resize.observe(canvas);
   const listen = (type, fn) => canvas.addEventListener(type, fn, {signal:controller.signal, passive:false});
   listen('wheel', e => {
@@ -503,6 +513,15 @@ export function createViewport(canvas, onEdit, onHover, {
     setMarkers(next) { markers = next ?? {}; request(false); },
     getCamera,
     setCamera,
+    fitUnit() {
+      return compactUnit(canvas.clientWidth,canvas.clientHeight,cameraPlane(camera));
+    },
+    setLinkedUnit(unit) {
+      if (unit === linkedUnit) return;
+      linkedUnit = unit;
+      refreshHover = true;
+      request();
+    },
     setView(view) { if (Object.hasOwn(angles,view)) setCamera({...angles[view],view}); },
     reset() { setCamera(defaults,true,{frame:true}); },
     frameScale,

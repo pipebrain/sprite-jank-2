@@ -21,6 +21,42 @@ async function check(browser) {
     await frame();
     assert.deepEqual(await Promise.all(views.map(v => v.locator('output').innerText())),expected.map(n => n+'%'));
   }
+  // Kestrel spans the same 30 X cells in Front, Top and Bottom. With the
+  // grid off, opaque nonblack pixels exclude the shadow. The cursor stays
+  // inside the silhouette's X bounds. Measure in CSS pixels on each canvas.
+  async function widths() {
+    await page.mouse.move(5,5);
+    await frame();
+    return Promise.all([front,top].map(v => v.locator('canvas').evaluate(c => {
+      const {width:w,height:h} = c;
+      const data = c.getContext('2d').getImageData(0,0,w,h).data;
+      let left = w, right = -1;
+      for (let i=0;i<w*h;i++) {
+        if (data[4*i+3]!==255 || !(data[4*i]||data[4*i+1]||data[4*i+2])) continue;
+        const x = i%w;
+        left = Math.min(left,x);
+        right = Math.max(right,x);
+      }
+      if (left<=0 || right>=w-1 || right<=left) throw Error('Missing or clipped model');
+      return (right-left+1)*c.getBoundingClientRect().width/w;
+    })));
+  }
+  async function sameScale() {
+    // Check Top before changing any settings, so a new angle cannot mask a
+    // stale fit after linking or resizing. Allow one rasterized pixel per edge.
+    const selector = top.getByLabel('Camera angle');
+    let span;
+    for (const angle of ['Top','Bottom']) {
+      if (angle==='Bottom') await selector.selectOption(angle);
+      assert.equal(await selector.inputValue(),angle);
+      const [a,b] = await widths();
+      assert(Math.abs(a-b)<=1.25,
+        'Linked voxel widths differ in CSS pixels (Front '+(a/30).toFixed(2)+', '+angle+' '+(b/30).toFixed(2)+')');
+      span = a;
+    }
+    await selector.selectOption('Top');
+    return span;
+  }
   async function pixels() {
     await page.mouse.move(5,5);
     await frame();
@@ -58,10 +94,29 @@ async function check(browser) {
   await tab('Four views').click();
   await top.locator('canvas').waitFor();
   assert.equal(await button(page,'Link navigation').count(),4);
+  for (const v of [front,top]) await button(v,'Toggle grid').click();
+  const [independentFront,independentTop] = await widths();
   await button(front,'Zoom in').click();
   await zoom(117,100,100,100);
   for (const view of [front,side,top]) await button(view,'Link navigation').click();
   await zoom(117,117,117,100);
+  const enlarged = await sameScale();
+  await button(front,'Frame all').click();
+  await zoom(100,100,100,100);
+  const normal = await sameScale();
+  assert(Math.abs(normal-independentFront)<=1.25,'Linked views must fit the tightest pane');
+  assert(Math.abs(enlarged-1.17*normal)<=1.25,'Zoom must change the rendered span');
+  await page.setViewportSize({width:1280,height:740});
+  assert(await sameScale()<normal,'The group must refit after resize');
+  await page.setViewportSize({width:1440,height:900});
+  await button(top,'Unlink navigation').click();
+  await button(top,'Frame all').click();
+  const [stillLinked,restored] = await widths();
+  assert(Math.abs(stillLinked-normal)<=1.25,'Unlink must leave Front alone');
+  assert(Math.abs(restored-independentTop)<=1.25,'Independent Top must recover its own fit');
+  await button(top,'Link navigation').click();
+  await sameScale();
+  for (const v of [front,top]) await button(v,'Toggle grid').click();
   await button(front,'Lock rotation').click();
   await button(side,'Toggle grid').click();
   await button(front,'Frame all').click();

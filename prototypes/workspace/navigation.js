@@ -26,11 +26,28 @@ function synchronize(desk,id,scale,target){
   desk.renderers.get(id)?.syncCamera(next);
 }
 
+// At the same zoom a top view can fit much larger voxels than a front
+// view. Use the tightest visible fit for the whole group. Recompute this
+// from the live panels, never from saved window dimensions.
+export function fitLinkedViews(desk){
+  const visible=[];
+  let unit=Infinity;
+  for(const id of desk.linked){
+    const renderer=desk.renderers.get(id);
+    const fit=renderer?.fitUnit();
+    if(!fit)continue;
+    unit=Math.min(unit,fit);
+    visible.push(renderer);
+  }
+  for(const renderer of visible)renderer.setLinkedUnit(visible.length>1?unit:undefined);
+}
+
 export function toggleNavigation(desk,id){
   const group=desk.linked||[];
   if(group.includes(id)){
     desk.linked=group.filter(peer=>peer!==id);
     delete desk.cameras[id].target;
+    desk.renderers.get(id)?.setLinkedUnit(undefined);
   }else{
     desk.linked=[...group,id];
     const first=desk.cameras[group[0]]||desk.cameras[id];
@@ -38,6 +55,7 @@ export function toggleNavigation(desk,id){
     first.target=target;
     if(group.length)synchronize(desk,id,first.scale||1,target);
   }
+  fitLinkedViews(desk);
   desk.publish();
   desk.queue();
 }
@@ -48,6 +66,8 @@ export function navigate(desk,id,next,command){
   desk.queue();
   const group=desk.linked;
   if(!group?.includes(id))return;
+  const turned=previous.yaw!==next.yaw||previous.pitch!==next.pitch;
+  if(turned)fitLinkedViews(desk);
 
   if(command?.frame){
     // Different aspect ratios can need different margins. Use the fit
@@ -61,7 +81,7 @@ export function navigate(desk,id,next,command){
     // Orbit, locks and grid toggles are local. Keep orbit centered on the
     // shared point instead of moving the other views as this one turns.
     next.target=previous.target;
-    if(next.target&&(previous.yaw!==next.yaw||previous.pitch!==next.pitch)){
+    if(next.target&&turned){
       synchronize(desk,id,next.scale,next.target);
     }
     return;

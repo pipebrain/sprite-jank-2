@@ -11,7 +11,7 @@ import {views} from './model.js';
 import {drawOverlays} from './markers.js';
 import {ToolPanel,actions} from './editing.jsx';
 import {title} from './layout.js';
-import {navigate,toggleNavigation} from './navigation.js';
+import {fitLinkedViews,navigate,toggleNavigation} from './navigation.js';
 
 export const Session=createContext(null);
 export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History};
@@ -94,6 +94,7 @@ function Viewport({api:{id}}){
     },{
       compact:true,camera:cameras[id],drawOverlays,
       onCamera:readCamera,
+      onResize:()=>{if(desk.linked.includes(id))fitLinkedViews(desk);},
       onNavigate:(next,command)=>navigate(desk,id,next,command)
     });
     desk.renderers.set(id,{...instance,syncCamera(next){
@@ -102,12 +103,14 @@ function Viewport({api:{id}}){
     }});
     renderer.current=instance;
     cameras[id]={...cameras[id],...instance.getCamera()};
+    if(desk.linked.includes(id))fitLinkedViews(desk);
     readCamera(instance.getCamera());
     return ()=>{
       if(desk.hovered===id)desk.hovered=null;
       preview(id,null);
       desk.renderers.delete(id);
       instance.destroy();
+      if(desk.linked.includes(id))fitLinkedViews(desk);
     };
   },[id,desk,cameras,preview]);
   useEffect(()=>{renderer.current.setCells(cells,palette);},[id,cameras,cells]);
