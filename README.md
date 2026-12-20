@@ -1,20 +1,23 @@
-<p align="center">
-  <img src="docs/assets/spritejank-banner.png" alt="SpriteJank — Turn AI Sprite Sheets into PLAYPAL-Legal Doom II WADs" width="620">
-</p>
+# SpriteJank 2.0
 
-<h3 align="center">Turn AI fever-dream sprite sheets into <code>PLAYPAL</code>-legal, 8-angle Doom II enemies &amp; playable <code>.WAD</code>s.</h3>
+**[Open Kestrel in your browser](https://pipebrain.github.io/sprite-jank-2/)** · [Download the offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) · [MIT license](LICENSE)
 
-<p align="center">
-  <strong>Vanilla DOS Disk (<code>v1.666 / v1.9</code>)</strong> · <strong>Commercial <em>DOOM + DOOM II</em> (<code>KEX · ID24</code>)</strong> · <strong><code>PLAYPAL</code>-Locked Pixel Editor</strong> · <strong>MIT License</strong>
-</p>
+Kestrel is a browser-based voxel editor. Start with the included robot or bring your own transparent PNGs. Align front, side and top views, edit the reconstructed model, and export a JSON snapshot. The editor processes your images locally. No sign-in or API key is required.
 
-<p align="center">
-  <a href="https://pipebrain.github.io/SpriteJank/"><strong>▶ Launch Hosted SpriteJank Web Studio (https://pipebrain.github.io/SpriteJank/)</strong></a>
-</p>
+[![Kestrel with three reference images, the reconstructed robot and its silhouette scores](prototypes/gate1/evidence/desktop.png)](https://pipebrain.github.io/sprite-jank-2/)
+
+**Try it** — Drag the model to rotate it. Select **Try shifted side**, then set the side view’s **Y** offset to **3** and press Enter. Watch the missing pixels disappear.
+
+**Offline use** — Unzip the download and open `Kestrel.html` in Chromium. Edits stay in memory until you close the page. The preview exports JSON for inspection. Project reloading and animation are planned for later milestones.
+
+[Editor guide and build instructions](prototypes/gate1/README.md) · [Development notes](docs/spritejank-2.0/README.md) · [Original SpriteJank v1](https://github.com/pipebrain/SpriteJank)
 
 ---
 
-**SpriteJank 2.0 development** — See the [audit, local QA setup and milestone decisions](docs/spritejank-2.0/README.md). The guide below describes the v1 baseline.
+<details>
+<summary>SpriteJank v1 guide and Doom Web Studio</summary>
+
+[Open the original SpriteJank v1 Web Studio](https://pipebrain.github.io/SpriteJank/)
 
 **SpriteJank** is an interactive local web studio and Python CLI that takes raw 2D monster turnaround strips (generated via Gemini Nano Banana or uploaded manually), strips away fake checkerboards and matte halos, quantizes every pixel to Doom II's authentic 256-color `PLAYPAL`, lets you hand-tune lumps in a built-in indexed pixel editor, and compiles ready-to-play `.WAD` + `DEHACKED` packages—complete with an embedded `MAP01` octagon test arena.
 
@@ -141,3 +144,5 @@ uv run pytest -v
 ## License
 
 Released under the [MIT License](LICENSE). *DOOM* is a registered trademark of id Software LLC; SpriteJank is an independent open-source community modding tool and contains no copyrighted IWAD assets (`playpal.lmp` holds standard 256-entry RGB palette triplets).
+
+</details>

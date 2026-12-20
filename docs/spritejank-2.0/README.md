@@ -1,6 +1,6 @@
 # SpriteJank 2.0 · Development and evidence
 
-The working branch `spritejank-2.0` starts at [v1 commit 663075b](https://github.com/pipebrain/SpriteJank/commit/663075b5193ee3f03c98ee205264377823c56b1e). It is an independent local clone with no configured remote. The original checkout on `main` and its projects were left intact. The [revision 3 design](SPRITEJANK_2_0_CODEX_HANDOFF.md) is preserved byte for byte from the handoff ZIP.
+The working branch `spritejank-2.0` starts at [v1 commit 663075b](https://github.com/pipebrain/SpriteJank/commit/663075b5193ee3f03c98ee205264377823c56b1e). The [v2 repository](https://github.com/pipebrain/sprite-jank-2) is public. Its `gh-pages` branch serves the [Kestrel preview](https://pipebrain.github.io/sprite-jank-2/) and [offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) from the verified Gate 1 build. Source pushes alone do not change the live preview. The original checkout on `main` and its projects were left intact. The [revision 3 design](SPRITEJANK_2_0_CODEX_HANDOFF.md) is preserved byte for byte from the handoff ZIP.
 
 **M1 Gate 1 passed on Dec 20.** The [Kestrel editor](../../prototypes/gate1/README.md) reconstructs an original humanoid from three PNGs, supports mask and voxel correction, and keeps silhouette agreement separate from 3D occupancy. The [browser checks](../../prototypes/gate1/evidence/browser.json) recovered the clean model exactly after realigning a shifted side image. Gate 2 covers part separation, rigging and a short walk.
 
