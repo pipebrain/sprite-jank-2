@@ -9,6 +9,32 @@ const dist=path.join(root,'dist'),evidence=path.join(root,'evidence');
 const site='https://workspace.invalid/sprite-jank-2/';
 const desktop={width:1440,height:900};
 
+// Some browsers return a Promise from scrollIntoView. Exercise that contract
+// even on older Chromium, without changing the main end-to-end runs.
+async function checkLayoutSwitch(browser){
+  const page=await browser.newPage({offline:true,viewport:desktop});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.setDefaultTimeout(5000);
+  try{
+    await page.addInitScript(()=>{
+      const scroll=Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView=function(...args){
+        return Promise.resolve(scroll.apply(this,args));
+      };
+    });
+    await page.goto(pathToFileURL(path.join(dist,'Workspace.html')).href);
+    for(const name of ['Four views','Reconstruction','Four views']){
+      await page.getByRole('button',{name:'Workspace',exact:true}).click();
+      await page.getByRole('menuitem',{name,exact:true}).click();
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+      assert.deepEqual(errors,[],'Unexpected browser errors switching to '+name);
+      const angles=await page.locator('.view-selector select').evaluateAll(els=>els.map(el=>el.value).sort());
+      assert.deepEqual(angles,name==='Four views'?['Front','Orbit','Side','Top']:['Orbit']);
+    }
+  }finally{await page.close();}
+}
+
 async function exercise(browser,offline){
   const context=await browser.newContext({offline,viewport:desktop,serviceWorkers:'block'});
   const page=await context.newPage(),errors=[],requests=[];
@@ -175,6 +201,7 @@ async function exercise(browser,offline){
   await fs.mkdir(evidence,{recursive:true});
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
+    await checkLayoutSwitch(browser);
     const report={chromium:browser.version(),runs:[]};
     for(const offline of [true,false])report.runs.push(await exercise(browser,offline));
     await fs.writeFile(path.join(evidence,'browser.json'),JSON.stringify(report,null,2)+'\n');

@@ -49,7 +49,10 @@ function Steps(){
   const {stack,busy,historyStep}=useContext(Session);
   const now=stack.past.length;
   const selected=useRef(null);
-  useEffect(()=>selected.current?.scrollIntoView({block:'nearest'}),[stack]);
+  useEffect(()=>{
+    // scrollIntoView can return a Promise. React expects a cleanup function or nothing.
+    selected.current?.scrollIntoView({block:'nearest'});
+  },[stack]);
   const jump=to=>{
     for(let i=0;i<Math.abs(now-to);i++)historyStep(to>now?'redo':'undo');
   };
