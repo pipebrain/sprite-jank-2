@@ -1,16 +1,16 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {
-  Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Pin,PinOff,
+  Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Crosshair,BoxSelect,Boxes,Clock3,Workflow,ScanLine,Search,
   Grid3X3,Focus,Minus,Plus,TriangleAlert,Mouse,ChevronDown,Check,Undo2,Redo2,
   PencilRuler,Lock,LockOpen,Scan,RotateCcw,Link2,SquareTerminal,Settings2,Image
 } from 'lucide-react';
-import {Inspect,ReferenceList,Palette,IconButton} from './studio.jsx';
-import {palette,names} from './generated.js';
+import {ReferenceList,IconButton} from './studio.jsx';
+import {palette} from './generated.js';
 import {createViewport} from './viewport.js';
-import {views} from './model.js';
+import {Alignment,Silhouettes,Occupancy} from './inspectors.jsx';
 import {drawOverlays} from './markers.js';
-import {ToolPanel,ToolSettings,actions} from './editing.jsx';
-import {CommandLine} from './omnibar.jsx';
+import {ToolPanel,ToolSettings,Colours,CursorPanel,GhostPanel,actions} from './editing.jsx';
+import {CommandLine,CommandHistory,Macros} from './omnibar.jsx';
 import {AxisGuide} from './axes.jsx';
 import {drawReference} from './reference-overlay.js';
 import {title} from './layout.js';
@@ -18,7 +18,8 @@ import {fitLinkedViews,navigate} from './navigation.js';
 
 export const Session=createContext(null);
 export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History,
-  settings:Settings2,console:SquareTerminal};
+  settings:Settings2,console:SquareTerminal,cursor:Crosshair,ghost:BoxSelect,silhouettes:ScanLine,
+  occupancy:Boxes,commandHistory:Clock3,macros:Workflow};
 
 function References(){
   const state=useContext(Session);
@@ -26,31 +27,6 @@ function References(){
     <ReferenceList {...state}/>
     <button className="secondary import" onClick={()=>state.run('file.import')} disabled={state.busy}><Upload/>Import PNG</button>
   </aside>;
-}
-
-function Properties(){
-  const {doc,pinned,pin,active,report,update,show,openMask}=useContext(Session);
-  const index=pinned??active;
-  return <aside className="inspector">
-    <div className="inspecting">
-      <Layers size={15}/>{views[index].label} reference
-      <IconButton icon={pinned===null?Pin:PinOff} label={pinned===null?'Pin reference':'Unpin reference'}
-        active={pinned!==null} aria-pressed={pinned!==null} onClick={()=>pin(pinned===null?active:null)}/>
-    </div>
-    <Inspect report={report} source={doc.refs[index]} active={index} update={changes=>update(changes,index)}
-      show={action=>action==='mask'?openMask(index):show(action)} blocked={doc.blocked}/>
-  </aside>;
-}
-
-function Colours(){
-  const {slot,run}=useContext(Session);
-  return <div className="swatches">
-    <Palette slot={slot} choose={value=>run('colour.set',value)}/>
-    <div className="pigment">
-      <i style={{background:palette[slot]}}/>
-      <div>{names[slot]}<small>{palette[slot]}</small></div>
-    </div>
-  </div>;
 }
 
 function Steps(){
@@ -79,10 +55,7 @@ function Steps(){
   </div>;
 }
 
-function Tools(){
-  return <ToolPanel session={useContext(Session)}/>;
-}
-function Settings(){return <ToolSettings session={useContext(Session)}/>;}
+const windowFor=Panel=>function Window(){return <Panel session={useContext(Session)}/>;};
 function Console(){return <div className="console-pane"><CommandLine session={useContext(Session)}/></div>;}
 const refAxes={Front:0,Back:0,Side:1,Left:1,Top:2,Bottom:2};
 
@@ -122,6 +95,8 @@ function Viewport({api:{id}}){
     }});
     renderer.current=instance;
     cameras[id]={...cameras[id],...instance.getCamera()};
+    // The paired compact command window can mount before its viewport registers.
+    if(compact&&desk.screen!=='viewport')desk.publish();
     if(desk.linked.includes(id))fitLinkedViews(desk);
     readCamera(instance.getCamera());
     return ()=>{
@@ -139,6 +114,17 @@ function Viewport({api:{id}}){
     const reference=source&&opacity?{source,index:refIndex,opacity:opacity/100}:null;
     renderer.current.setMarkers(reference?{...markers,reference,camera}:markers);
   },[id,cameras,markers,camera,source,refIndex,opacity]);
+  function contextMenu(e){
+    if(!session.prefs.contextMenus||e.defaultPrevented||session.controls.resolve('Mouse3')||
+       e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return;
+    e.preventDefault();
+    desk.last=id;
+    session.popup(e,[
+      ['Search commands…',Search,()=>run('commands.open')],null,
+      ['Frame all',Scan,()=>run('view.frame')],['Focus on 3D cursor',Focus,()=>run('view.cursor')],
+      ['Toggle grid',Grid3X3,()=>run('view.grid')],['Reset camera',RotateCcw,()=>run('view.reset')]
+    ]);
+  }
   const {ghost,cursor}=markers;
   const [,,name]=actions.find(a=>a[0]===tool);
   return <section className="viewport" data-view={id} aria-label={title(id)}
@@ -165,7 +151,7 @@ function Viewport({api:{id}}){
       <IconButton label="Reset camera" icon={RotateCcw} onClick={()=>run('view.reset')}/>
     </div>
     <div className="world">
-      <canvas className="space" aria-label="Kestrel voxel model" ref={canvas} tabIndex="0"
+      <canvas className="space" aria-label="Kestrel voxel model" ref={canvas} tabIndex="0" onContextMenu={contextMenu}
         onPointerEnter={()=>{desk.hovered=id;}} onPointerMove={()=>{desk.hovered=id;desk.keyboardTarget=false;}}
         onPointerLeave={()=>{if(desk.hovered===id)desk.hovered=null;}}/>
       {!desk.current.hiddenAxes.includes(id)&&<AxisGuide camera={camera}/>}
@@ -185,5 +171,9 @@ function Viewport({api:{id}}){
   </section>;
 }
 
-export const components={tools:Tools,viewport:Viewport,references:References,properties:Properties,palette:Colours,history:Steps,
-  settings:Settings,console:Console};
+export const components={
+  viewport:Viewport,tools:windowFor(ToolPanel),settings:windowFor(ToolSettings),palette:windowFor(Colours),
+  cursor:windowFor(CursorPanel),ghost:windowFor(GhostPanel),references:References,properties:windowFor(Alignment),
+  silhouettes:windowFor(Silhouettes),occupancy:windowFor(Occupancy),history:Steps,console:Console,
+  commandHistory:windowFor(CommandHistory),macros:windowFor(Macros)
+};

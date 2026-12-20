@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
+const {enableButtons, showPanel} = require('./ui.cjs');
 
 const phone = {width:390, height:844};
 const desktop = {width:1440, height:900};
@@ -30,8 +31,20 @@ async function check(browser) {
 
   await page.goto(file.href);
   await model.waitFor();
+  await enableButtons(page);
   const clean = await snapshot();
-  await tap('Palette');
+  // Each compact window owns one group of controls.
+  for (const [name,selector] of [
+    ['Tools','.tool-grid'], ['Tool Settings','.tool-options'], ['Colour','.swatches'],
+    ['3D Cursor','.cursor-controls'], ['Ghost Voxel','.target-info'],
+    ['Alignment','.alignment'], ['Silhouettes','.scores'], ['3D Occupancy','.volume']
+  ]) {
+    await showPanel(page, name);
+    const panel = page.locator('.single');
+    await panel.locator(selector).waitFor();
+    assert.equal(await panel.locator('.toolbox, .swatches, .inspector section').count(), 1, name);
+  }
+  await tap('Colour');
   await tap('Use Signal red');
   await selected('Model');
   await activeTool('paint');
@@ -47,7 +60,7 @@ async function check(browser) {
   await activeTool('erase');
   await model.tap();
   assert.equal((await snapshot()).cells.length, clean.cells.length - 1);
-  await tap('History');
+  await showPanel(page, 'Undo History');
   await tap('Previous step');
   assert.deepEqual(await snapshot(), painted);
 
@@ -59,7 +72,7 @@ async function check(browser) {
   assert.equal(await button('Link navigation').count(), 0);
   await mobileAngle.selectOption('Back');
   await workspace('Reconstruction');
-  await selected('History');
+  await page.locator('.single[data-screen=history]').waitFor();
   await tap('Model');
   await mobileAngle.selectOption('Left');
   await workspace('Four views');
@@ -71,7 +84,7 @@ async function check(browser) {
 
   // Customize the desktop so a fallback to the default layout cannot pass.
   await page.setViewportSize(desktop);
-  await tap('Close Palette');
+  await tap('Close Colour');
   await tap('3D Viewport options');
   await page.getByRole('menuitem', {name:'New view to right'}).tap();
   const cameras = page.getByLabel('Camera angle');
@@ -82,14 +95,14 @@ async function check(browser) {
 
   await page.setViewportSize(phone);
   assert.equal(await mobileAngle.inputValue(), 'Left');
-  await tap('Refs');
+  await showPanel(page, 'References');
   await tap('Select Top');
-  await tap('Properties');
+  await showPanel(page, 'Alignment');
   await tap('Pin reference');
-  await tap('Refs');
+  await showPanel(page, 'References');
   await tap('Select Side');
   await selected('Select Side');
-  await tap('Properties');
+  await showPanel(page, 'Alignment');
   await tap('Edit mask');
   // Clear an occupied pixel. The pinned Top mask must change, even with Side selected.
   const mask = page.getByRole('dialog', {name:'Edit top mask'}).getByLabel('Mask pixels');
@@ -118,7 +131,7 @@ async function check(browser) {
     await tap('Tools');
     await tap('Select');
     await activeTool('select');
-    await tap('Palette');
+    await tap('Colour');
     await swatches.first().waitFor();
     const clipped = await swatches.evaluateAll(buttons => buttons.filter(button => {
       const {left, width, top, bottom} = button.getBoundingClientRect();
@@ -128,7 +141,7 @@ async function check(browser) {
     await swatches.first().tap();
     await selected('Model');
     await activeTool('paint');
-    await tap('Palette');
+    await tap('Colour');
     await swatches.last().tap();
     await selected('Model');
   }
@@ -137,7 +150,7 @@ async function check(browser) {
   await page.setViewportSize(desktop);
   await cameras.nth(1).waitFor();
   assert.deepEqual(await angles(), ['Orbit', 'Top']);
-  assert.equal(await button('Close Palette').count(), 0);
+  assert.equal(await button('Close Colour').count(), 0);
   assert.deepEqual(await snapshot(), corrected);
   await tap('Undo');
   assert.deepEqual(await snapshot(), painted);
@@ -149,7 +162,7 @@ async function check(browser) {
   await workspace('Four views');
   assert.equal(await mobileAngle.inputValue(), 'Back');
   await workspace('Reconstruction');
-  await tap('Properties');
+  await showPanel(page, 'Alignment');
   await button('Unpin reference').waitFor();
   assert.deepEqual(errors, []);
 }

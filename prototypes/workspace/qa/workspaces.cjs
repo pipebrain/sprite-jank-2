@@ -47,7 +47,7 @@ async function exercise(browser){
   await panel('history').click();
   const group=id=>page.locator('.dv-groupview').filter({has:panel(id)});
   const left=await group('tools').boundingBox(),right=await group('history').boundingBox();
-  await menu('Change History panel type',/^Tools\s*Swap$/);
+  await menu('Change Undo History panel type',/^Tools\s*Swap$/);
   await button('Close Tools').waitFor();
   assert.equal(await group('tools').locator('[data-tab=properties]').count(),1);
   for(const [id,slot] of [['tools',right],['history',left]]){
@@ -151,7 +151,7 @@ async function blockedStorage(browser){
     Storage.prototype.setItem=()=>{throw new DOMException('Blocked','QuotaExceededError');};
   });
   await page.getByText('Session layouts only').waitFor();
-  await button('Close Palette').click();
+  await button('Close Colour').click();
   await tab('Layout').click();
   await tab('Reconstruction').click();
   await panel('references').waitFor();

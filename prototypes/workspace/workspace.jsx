@@ -1,16 +1,14 @@
 import React,{useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {DockviewReact} from 'dockview';
 import {
-  Undo2,Redo2,Download,GripVertical,Ellipsis,X,Maximize2,Minimize2,
-  Upload,ChevronDown,Check,Columns2,Rows2,PanelTop,Plus,Axis3D,
-  RotateCcw,BookOpen,Box,FileText,MousePointer2,Menu,Search,Settings2
+  GripVertical,Ellipsis,X,Maximize2,Minimize2,ChevronDown,Check,Columns2,Rows2,
+  PanelTop,Axis3D,RotateCcw,Box
 } from 'lucide-react';
 import {Omnibar} from './omnibar.jsx';
-import {Controls} from './controls.jsx';
+import {Settings,usePreferences,interfaceDefaults} from './settings.jsx';
+import {AppBar,Compact,StatusBar} from './interface.jsx';
 import {useCommands} from './use-commands.js';
-import {launch,Logo,IconButton,Dialog,save} from './studio.jsx';
-import {notices} from './generated.js';
-import {size} from './model.js';
+import {launch,IconButton,Dialog} from './studio.jsx';
 import {useEditing,actions} from './editing.jsx';
 import {Session,components,icons} from './panels.jsx';
 import {WorkspaceTabs,WorkspaceDialog} from './tabs.jsx';
@@ -117,9 +115,11 @@ function MenuList({menu,close}){
   return <div role="menu" ref={list} className="popup" onKeyDown={keys}>
     {menu.items.map((item,i)=>{
       if(!item)return <hr key={i}/>;
-      const [label,Icon,run,disabled,hint]=item;
-      return <button key={i} role="menuitem" disabled={disabled} onClick={()=>{close();run();}}>
-        <Icon/>{label}{hint&&<small>{hint}</small>}
+      const [label,Icon,run,disabled,hint,checked]=item;
+      const checkable=typeof checked==='boolean';
+      return <button key={i} role={checkable?'menuitemcheckbox':'menuitem'} aria-checked={checked}
+        disabled={disabled} onClick={()=>{close();run();}}>
+        <Icon/>{label}{checked&&<small><Check/></small>}{hint&&<small>{hint}</small>}
       </button>;
     })}
   </div>;
@@ -131,9 +131,9 @@ function LayoutHelp({dismiss}){
       <h3>Workspaces</h3>
       <p>Switch tabs to change your layout. Each tab keeps its own panels, cameras and links. Add a workspace with + or duplicate the current one from its menu. Double-click a tab to rename it or drag to reorder.</p>
       <h3>Find a command</h3>
-      <p>Open Search commands in the header. Try “brush size 3”, “cursor 16 10 24” or “zoom 150”. A view command uses the camera named at the top. Open History to save a sequence of editing commands as a macro.</p>
+      <p>Choose View → Search commands… Try “brush size 3”, “cursor 16 10 24” or “zoom 150”. A view command uses the camera named at the top. Use Window → Command History to save editing commands as a macro. Run saved macros from Window → Macros.</p>
       <h3>Choose your controls</h3>
-      <p>Use Edit → Controls to choose a profile or combine devices. In the default profile, arrows move the ghost, Page Up and Page Down change depth, Enter applies the tool and P places the cursor. Press V to switch views.</p>
+      <p>Use Edit → Settings → Controls to choose a profile or combine devices. In the default profile, arrows move the ghost, Page Up and Page Down change depth, Enter applies the tool and P places the cursor. Press V to switch views.</p>
       <h3>Move or combine panels</h3>
       <p>Drag a title to an edge to split the space, or drop it in the centre to group panels as tabs. Drag dividers to resize. Click the icon beside a title to change the panel type. Swap trades places with an existing panel.</p>
       <h3>Make room to work</h3>
@@ -141,7 +141,7 @@ function LayoutHelp({dismiss}){
       <h3>One tool, multiple angles</h3>
       <p>Open Four views or use Window → New 3D Viewport. Select, Add, Erase and Paint (1–4) apply in every viewport. The ghost previews the same cells everywhere. Dashes indicate hidden cells or an invalid target.</p>
       <h3>Place the 3D cursor</h3>
-      <p>Shift-click a voxel, choose 3D Cursor (C) or enter XYZ in Tools. The orange ring stays put as the ghost follows your pointer. Select a voxel to mark it in cyan. Escape clears the selection.</p>
+      <p>Shift-click a voxel, choose 3D Cursor (C) or enter XYZ in Window → 3D Cursor. The orange ring stays put as the ghost follows your pointer. Select a voxel to mark it in cyan. Escape clears the selection.</p>
       <h3>Navigate each view</h3>
       <p>Drag with Select or the middle mouse button to orbit. Shift-drag to pan and scroll to zoom at the pointer. Lock rotation to pan with a normal drag. Press F to focus the hovered cell or the cursor. Home frames the model. In axis views the image button shows the corresponding reference.</p>
       <h3>Link views</h3>
@@ -152,61 +152,21 @@ function LayoutHelp({dismiss}){
   </Dialog>;
 }
 
-function AppBar(){
-  const {stack,busy,doc,desk,popup,compact,run,shortcut}=useContext(Session);
-  const undo=()=>run('history.undo'),redo=()=>run('history.redo');
-  const noUndo=busy||!stack.past.length,noRedo=busy||!stack.future.length,noExport=busy||doc.blocked;
-  const file=[
-    ['Import PNG',Upload,()=>run('file.import'),busy],['Export JSON',Download,()=>run('file.export'),noExport],null,
-    ['Restore clean example',RotateCcw,()=>run('file.clean'),busy],['Try shifted side',Box,()=>run('file.shift'),busy]
-  ];
-  const edit=[['Undo',Undo2,undo,noUndo,shortcut('history.undo')],['Redo',Redo2,redo,noRedo,shortcut('history.redo')]];
-  const preferences=['Controls',Settings2,()=>run('controls.open'),false,shortcut('controls.open')];
-  edit.push(null,preferences);
-  const help=[
-    ['Search commands',Search,()=>run('commands.open'),false,shortcut('commands.open')],
-    ...(!compact?[['Arrange panels',MousePointer2,()=>run('help.layout')]]:[]),
-    ['Reconstruction guide',BookOpen,()=>run('help.open'),false,shortcut('help.open')],
-    ['Notices',FileText,()=>save('NOTICES.txt',notices,'text/plain')]
-  ];
-  function windowMenu(e){
-    const views=desk.api.panels.filter(p=>isView(p.id)).map(p=>p.id);
-    const ids=[...(views.length?views:['viewport']),...kinds.slice(1)];
-    popup(e,[...ids.map(id=>[title(id),icons[kind(id)],()=>isView(id)?desk.open(id):run('panel.'+id),false,desk.api.getPanel(id)?<Check/>:null]),null,
-      ['New 3D Viewport',Plus,()=>run('view.new')],['Reset workspace',RotateCcw,()=>run('workspace.reset')]]);
-  }
-  return <header className="appbar">
-    <div className="brand"><Logo/><span>SpriteJank</span></div>
-    {compact?<IconButton icon={Menu} label="Menu" onClick={e=>popup(e,[...file,null,preferences,null,...help])}/>:
-      <nav>{[['File',e=>popup(e,file)],['Edit',e=>popup(e,edit)],['Window',windowMenu],['Help',e=>popup(e,help)]]
-        .map(([name,click])=><button key={name} aria-haspopup="menu" onClick={click}>{name}</button>)}</nav>}
-    <div className="project"><Box size={16}/>Kestrel</div>
-    <button className="search-launch" aria-label="Search commands" title="Open omnibar" onClick={()=>run('commands.open')}>
-      <Search/><span>Search commands</span>{shortcut('commands.open')&&<kbd>{shortcut('commands.open')}</kbd>}
-    </button>
-    <span className="sep"/>
-    <IconButton icon={Undo2} label="Undo" disabled={noUndo} onClick={undo}/>
-    <IconButton icon={Redo2} label="Redo" disabled={noRedo} onClick={redo}/>
-    <button className="primary" disabled={noExport} onClick={()=>run('file.export')} aria-label="Export JSON">
-      <Download/>{compact?'Export':'Export JSON'}</button>
-  </header>;
-}
-
-function Compact({screen,go}){
-  const Panel=components[screen];
-  return <>
-    <div className="single"><Panel api={{id:screen}}/></div>
-    <nav className="switcher">{kinds.filter(id=>!['console','settings'].includes(id)).map(id=>{
-      const Icon=icons[id];
-      return <button key={id} aria-pressed={screen===id} onClick={()=>go(id)}><Icon/>
-        {id==='viewport'?'Model':id==='references'?'Refs':title(id)}
-      </button>;
-    })}</nav>
-  </>;
-}
-
 function Workspace(state){
-  const {doc,cells,busy,modal}=state;
+  const {busy,modal}=state;
+  const {prefs,updatePrefs,temporary}=usePreferences();
+  const [warning,warn]=useState('');
+  useEffect(()=>{
+    if(!warning)return;
+    const timeout=setTimeout(()=>warn(''),3400);
+    return ()=>clearTimeout(timeout);
+  },[warning]);
+  async function toggleFullscreen(){
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch{warn('The browser blocked the fullscreen request.');}
+  }
   const [desk]=useState(createLayout);
   const [compact,narrow]=useState(small.matches);
   const {screen,pinned}=desk;
@@ -217,7 +177,7 @@ function Workspace(state){
   const [,refresh]=useState(0);
   desk.publish=()=>refresh(n=>n+1);
   const popup=(e,items)=>setMenu(menu?.trigger===e.currentTarget?null:{
-    trigger:e.currentTarget,anchor:e.currentTarget.getBoundingClientRect(),items
+    trigger:e.currentTarget,anchor:e.type==='contextmenu'?{left:e.clientX,bottom:e.clientY}:e.currentTarget.getBoundingClientRect(),items
   });
   useEffect(()=>{
     const resize=()=>{
@@ -240,32 +200,27 @@ function Workspace(state){
   },[desk]);
   const dismiss=()=>dialog(null);
   const base={...state,...editing,pinned,pin,desk,popup,compact,screen,go,dialog,
-    settingsOpen:!!desk.api?.getPanel('settings')?.api.isVisible};
+    prefs,updatePrefs,temporary,resetInterface:()=>updatePrefs(interfaceDefaults),toggleFullscreen};
   const system=useCommands(base,actions,!!(menu||popupType||modal));
   const session={...base,...system};
   return <Session.Provider value={session}>
-    <div className={'workbench'+(compact?' compact':'')} aria-busy={busy}>
+    <div className={'workbench'+(compact?' compact':'')+(prefs.status?'':' no-status')} aria-busy={busy}>
       <AppBar/>
       <WorkspaceTabs/>
-      {compact?<Compact key={desk.active} screen={screen} go={go}/>:<div className="desktop">
+      {compact?<Compact key={desk.active}/>:<div className="desktop">
         <DockviewReact theme={theme} components={components} defaultTabComponent={PanelTab}
           singleTabMode="fullwidth" rightHeaderActionsComponent={Actions} watermarkComponent={Empty}
           disableFloatingGroups onReady={({api})=>desk.attach(api)}/>
       </div>}
-      <footer className="status">
-        <span className={doc.blocked?'problem':''}><i/>{busy?'Rebuilding…':doc.blocked?'Check alignment':'WASM ready'}</span>
-        <span>{size.join(' × ')}</span><span data-testid="count">{cells.length.toLocaleString('en-US')} voxels</span>
-        <span className="edits">{doc.edits.size} edited</span>
-        {!compact&&<span className="workspace-tool">{actions.find(a=>a[0]===editing.tool)[2]}
-          <b>{editing.markers.ghost?'Ghost':'Cursor'} {(editing.markers.ghost?.point||editing.markers.cursor).join(' · ')}</b></span>}
-        {!compact&&<button onClick={()=>dialog('guide')}><MousePointer2/>{desk.temporary?'Session layout only':'Drag titles to arrange panels'}</button>}
-      </footer>
+      <StatusBar/>
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}
       {popupType==='commands'&&<Omnibar session={session}/>}
-      {popupType==='controls'&&<Controls controls={system.controls} commands={system.commands} dismiss={dismiss}/>}
-      {(system.message||system.playing)&&<div className="command-notice" role="status">
-        {system.playing?<button onClick={system.stop}>Stop macro</button>:system.message}
+      {['preferences','controls','storage'].includes(popupType)&&
+        <Settings controls={system.controls} commands={system.commands} prefs={prefs} updatePrefs={updatePrefs}
+          temporary={temporary||desk.temporary} initial={popupType==='preferences'?'interface':popupType} dismiss={dismiss}/>}
+      {(warning||system.message||system.playing)&&<div className="command-notice" role="status">
+        {system.playing?<button onClick={system.stop}>Stop macro</button>:warning||system.message}
       </div>}
       {['rename','create','duplicate','delete','reset'].includes(popupType)&&<WorkspaceDialog action={popupType} dismiss={dismiss}/>}
     </div>

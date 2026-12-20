@@ -91,6 +91,7 @@ async function check(browser) {
   }
 
   await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await require('./ui.cjs').enableButtons(page);
   await tab('Four views').click();
   await top.locator('canvas').waitFor();
   assert.equal(await button(page,'Link navigation').count(),4);

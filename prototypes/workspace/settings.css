@@ -1,0 +1,76 @@
+dialog:has(.settings-body) {
+  width:min(952px,96vw);font-size:13px;color:var(--text);background:var(--panel);
+  --input-bg:#14181e;--input-line:#3d4551;
+}
+dialog:has(.settings-body) header {padding:9px 18px;background:#22262e}
+dialog:has(.settings-body) footer {padding:12px 18px}
+.settings-body {
+  display:grid;grid-template-columns:202px minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  height:min(562px,calc(94dvh - 116px));min-height:230px
+}
+.settings-body.editing {display:block;height:auto;min-height:0}
+.settings-body nav {display:flex;flex-direction:column;gap:14px;padding:15px 10px;background:#181b21;border-right:1px solid var(--line)}
+.settings-body nav button {
+  width:100%;justify-content:flex-start;gap:10px;padding:0 11px;height:38px;
+  margin-bottom:3px;font-size:13px;font-weight:530;color:#d2dae5
+}
+.settings-body nav button[aria-current=page] {color:#ffb57e;background:#422f24}
+.settings-body nav svg,.settings-body .secondary svg,.settings-warning svg {height:16px;width:16px;flex-shrink:0}
+.settings-search {display:flex;align-items:center;position:relative}
+.settings-search svg {position:absolute;left:10px;color:var(--muted)}
+.settings-search input {
+  border:1px solid var(--input-line);background:var(--input-bg);border-radius:5px;
+  width:100%;min-width:0;height:34px;padding:0 9px 0 32px
+}
+.settings-content {min-width:0;overflow:auto;scrollbar-width:thin}
+.settings-page {padding:8px 24px 18px}
+.settings-heading,.setting-option,.setting-storage {display:flex;align-items:center;justify-content:space-between;gap:24px}
+.settings-heading {height:56px}
+.settings-heading h3 {font-size:16px;font-weight:590}
+.settings-page .secondary {font-size:12px;height:31px;padding:0 10px}
+.setting-option,.setting-storage {padding:17px 0;border-top:1px solid var(--line)}
+.setting-option {cursor:pointer}
+.setting-option strong,.setting-storage strong {display:block;font-size:13px;font-weight:570}
+.setting-option span span,.setting-storage p {display:block;font-size:12.5px;line-height:1.45;color:var(--soft);margin-top:4px}
+.setting-option input {
+  appearance:none;position:relative;flex:none;cursor:pointer;width:34px;height:20px;margin:0;
+  background:#393f4a;border:1px solid #565f6c;border-radius:16px
+}
+.setting-option input::after {
+  content:"";display:block;position:absolute;background:#dce2ea;left:2px;top:2px;border-radius:50%;height:14px;width:14px
+}
+.setting-option input:checked {background:var(--orange);border-color:#ffaf78}
+.setting-option input:checked::after {background:#321b0b;left:16px}
+.setting-storage {align-items:flex-start;justify-content:flex-start;gap:15px}
+.setting-storage>svg {color:var(--orange);width:20px;height:20px;flex:none}
+.setting-storage .secondary {margin-top:12px}
+.settings-empty {display:grid;justify-items:center;align-content:center;height:100%;gap:12px;color:var(--soft)}
+.settings-warning,.settings-hint {margin-right:auto;color:var(--soft);font-size:12px}
+.settings-warning {display:flex;gap:6px;align-items:center;color:#ffbc8d}
+@media(max-width:810px){
+  .settings-body {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .settings-body nav {border-right:0;border-bottom:1px solid var(--line);padding:9px 12px;gap:7px}
+  .settings-body nav div {display:flex;gap:4px}
+  .settings-body nav button {margin:0;padding:0;height:34px;justify-content:center;gap:5px}
+}
+@media(max-width:600px){
+  dialog:has(.settings-body) header {padding:6px 12px}
+  dialog:has(.settings-body) footer {padding:8px 12px}
+  .settings-body {height:calc(94dvh - 102px)}
+  .settings-body nav {padding:7px 10px}
+  .settings-body nav button {font-size:12px}
+  .settings-page {padding:4px 14px 12px}
+  .setting-option,.setting-storage {padding:13px 0;gap:12px}
+  .settings-heading {gap:6px}
+  .settings-hint {display:none}
+  .settings-warning {font-size:11px}
+  .settings-warning svg {display:none}
+}
+@media(max-width:380px){
+  .settings-body nav button svg {display:none}
+  .settings-page .secondary {padding:0 7px;gap:5px}
+}
+@media(forced-colors:active){
+  .setting-option input {appearance:auto}
+  .setting-option input::after {display:none}
+}

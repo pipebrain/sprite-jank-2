@@ -1,7 +1,7 @@
 import React,{useMemo,useState,useCallback,useEffect,useRef} from 'react';
 import {
   MousePointer2,Plus,Eraser,Paintbrush,Crosshair,LocateFixed,RotateCcw,BoxSelect,
-  Pipette,PaintBucket,Slash,RectangleHorizontal,SlidersHorizontal
+  Pipette,PaintBucket,Slash,RectangleHorizontal
 } from 'lucide-react';
 import {inside,key,size} from './model.js';
 import {names,palette} from './generated.js';
@@ -190,16 +190,14 @@ const hints={
   box:'Drag or choose opposite corners to select a region.'
 };
 
-export function ToolSettings({session,embedded=false}){
-  const {tool,run,markers,slot,width,shape,mirror,slice,selectedPoints,blocked,compact}=session;
+export function ToolSettings({session}){
+  const {tool,run,markers,slot,width,shape,mirror,slice,selectedPoints,blocked}=session;
   const {cursor}=markers;
   const axis=slice?.axis;
-  return <div className={embedded?'tool-options':'tool-options toolbox'} aria-label="Tool settings">
+  return <aside className="tool-options toolbox" aria-label="Tool settings">
     <div className="tool-heading">
       {actions.find(a=>a[0]===tool)[2]}
-      {!embedded&&<small>{names[slot]}</small>}
-      {embedded&&!compact&&<IconButton icon={SlidersHorizontal} label="Open Tool Settings"
-        onClick={()=>run('panel.settings')}/>}
+      <small>{names[slot]}</small>
     </div>
     {brush(tool)?<div className="brush-options">
       <label>Size<select aria-label="Brush size" value={width} onChange={e=>run('brush.size',+e.target.value)}>
@@ -233,13 +231,12 @@ export function ToolSettings({session,embedded=false}){
       <IconButton icon={Eraser} label="Erase selection" disabled={blocked} onClick={()=>run('selection.erase')}/>
       <button onClick={()=>run('selection.clear')}>Clear</button>
     </div>}
-  </div>;
+  </aside>;
 }
 
 export function ToolPanel({session}){
-  const {slot,tool,markers,blocked,compact,run,shortcut,settingsOpen}=session;
-  const {cursor,selection,ghost}=markers;
-  return <aside className="toolbox" aria-label="Shared tools">
+  const {tool,blocked,run,shortcut}=session;
+  return <aside className="toolbox tools" aria-label="Shared tools">
     <div className="tool-grid">
       {actions.map(([id,Icon,label])=>{
         const binding=shortcut('tool.'+id);
@@ -249,30 +246,43 @@ export function ToolPanel({session}){
         </button>;
       })}
     </div>
-    {(compact||!settingsOpen)&&<ToolSettings session={session} embedded/>}
-    <div className="tool-colours">
-      <div className="tool-heading">Colour<small>{names[slot]}</small>
-        <button className="brush-colour" aria-label="Open palette" title={'Palette · '+names[slot]}
-          style={{background:palette[slot]}} onClick={()=>run('panel.palette')}/>
-      </div>
-      <Palette slot={slot} choose={n=>run('colour.set',n)}/>
+  </aside>;
+}
+
+export function Colours({session}){
+  const {slot,run}=session;
+  return <aside className="swatches">
+    <Palette slot={slot} choose={n=>run('colour.set',n)}/>
+    <div className="pigment">
+      <i style={{background:palette[slot]}}/>
+      <div>{names[slot]}<small>{palette[slot]}</small></div>
     </div>
-    <div className="cursor-controls">
-      <div className="tool-heading"><Crosshair/>3D Cursor
-        <IconButton icon={LocateFixed} label="Move cursor to selection" disabled={!selection} onClick={()=>run('cursor.set',selection)}/>
-        <IconButton icon={RotateCcw} label="Centre cursor" onClick={()=>run('cursor.set',middle)}/>
-      </div>
-      <div className="xyz">
-        {cursor.map((value,axis)=><Coordinate key={axis} {...{value,axis}}
-          onChange={n=>run('cursor.set',cursor.map((v,i)=>i===axis?n:v))}/>)}
-      </div>
+  </aside>;
+}
+
+export function CursorPanel({session}){
+  const {markers:{cursor,selection},run}=session;
+  return <aside className="toolbox cursor-controls">
+    <div className="tool-heading">Position
+      <IconButton icon={LocateFixed} label="Move cursor to selection" disabled={!selection} onClick={()=>run('cursor.set',selection)}/>
+      <IconButton icon={RotateCcw} label="Centre cursor" onClick={()=>run('cursor.set',middle)}/>
     </div>
-    {!compact&&<div className="target-info">
-      <div className="tool-heading"><BoxSelect/>Ghost voxel</div>
-      <output className={ghost?.invalid?'invalid':''}>{ghost?ghost.point.join('  ·  '):'—  ·  —  ·  —'}</output>
-      <p>{ghost?.invalid?(!valid(ghost.point)?'Outside the grid':'No eligible voxels'):ghost?
-        actions.find(a=>a[0]===ghost.tool)[2]+' · '+ghost.points.length+(ghost.points.length===1?' voxel':' voxels'):
-        selection?'Selected  '+selection.join(', '):'Hover over a voxel to preview.'}</p>
-    </div>}
+    <div className="xyz">
+      {cursor.map((value,axis)=><Coordinate key={axis} {...{value,axis}}
+        onChange={n=>run('cursor.set',cursor.map((v,i)=>i===axis?n:v))}/>)}
+    </div>
+    <p>{session.compact?'Select 3D Cursor in Tools, then tap a voxel.':'Shift-click a voxel to place the cursor.'}</p>
+  </aside>;
+}
+
+export function GhostPanel({session}){
+  const {ghost,selection}=session.markers;
+  const hint=session.compact?'Preview a target with the arrow keys.':'Hover over a voxel to preview.';
+  return <aside className="toolbox target-info">
+    <div className="tool-heading">Target <small>X · Y · Z</small></div>
+    <output className={ghost?.invalid?'invalid':''}>{ghost?ghost.point.join('  ·  '):'—  ·  —  ·  —'}</output>
+    <p>{ghost?.invalid?(!valid(ghost.point)?'Outside the grid':'No eligible voxels'):ghost?
+      actions.find(a=>a[0]===ghost.tool)[2]+' · '+ghost.points.length+(ghost.points.length===1?' voxel':' voxels'):
+      selection?'Selected  '+selection.join(', '):hint}</p>
   </aside>;
 }

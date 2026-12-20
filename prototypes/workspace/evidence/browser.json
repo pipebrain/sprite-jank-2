@@ -6,7 +6,7 @@
       "requests": [],
       "voxels": 8321,
       "painted": [
-        15,
+        16,
         3,
         22,
         10
@@ -18,14 +18,14 @@
       "mode": "static",
       "requests": [
         "index.html",
-        "assets/index-B4MQ9Uco.js",
-        "assets/index-D8UeruAU.css",
+        "assets/index-CQ0VfCyL.js",
+        "assets/index-BL32O2q6.css",
         "assets/worker-BzDkHSfj.js",
         "assets/carve_bg-DF_Sj0SY.wasm"
       ],
       "voxels": 8321,
       "painted": [
-        15,
+        16,
         3,
         22,
         10

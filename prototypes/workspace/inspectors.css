@@ -1,0 +1,30 @@
+.workbench aside.inspector {container-type:size}
+.workbench .inspector .alignment h2 {margin-right:auto}
+.workbench .inspector .heading .icon {flex-shrink:0}
+.workbench .inspector .offsets .stepper {flex:1 0 auto}
+.workbench .inspector .offsets input {flex:1;width:0;min-width:3ch}
+@container (max-height:265px) {
+  .workbench .inspector section:only-child {padding:8px 12px}
+  .workbench .inspector section .heading {margin:0 -5px 6px 0}
+  .workbench .inspector section .meter {margin:6px 0 9px}
+  .workbench .inspector section td {padding-top:4px;padding-bottom:4px}
+  .workbench .inspector section .maskactions {margin-top:9px}
+}
+@container (max-height:222px) {
+  .workbench .inspector .scores {position:relative}
+  .workbench .inspector .scores .heading {position:absolute;right:10px;top:3px}
+  .workbench .inspector .scores h2 {display:none}
+  .workbench .inspector .scores .spread {padding-right:32px}
+  .workbench .inspector .scores th {padding-block:2px 5px}
+  .workbench .inspector .scores td {padding-block:2px}
+  .workbench .inspector .scores .good {margin-top:4px}
+}
+@container (max-width:225px) {
+  .workbench .inspector section h2 {font-size:12px;gap:4px}
+  .workbench .inspector section h2 svg {display:none}
+  .workbench .inspector section .heading .icon {width:26px}
+  .workbench .inspector section .spread {font-size:11px}
+  .workbench .inspector section .counts {flex-wrap:wrap}
+  .workbench .inspector section .summary strong {font-size:16px}
+  .workbench .inspector section .maskactions .secondary {font-size:11px}
+}

@@ -88,10 +88,11 @@ async function exercise(browser,offline){
   await page.goto(offline?pathToFileURL(path.join(dist,'Workspace.html')).href:site);
   await ready();
   assert.equal(await workspace(page,'Reconstruction').getAttribute('aria-selected'),'true');
-  assert.equal(await groups(),5);
+  assert.equal(await groups(),7);
+  await shot('desktop');
+  await require('./ui.cjs').enableButtons(page);
   const original=await snapshot();
   assert.equal(original.cells.length,8321);
-  await shot('desktop');
 
   // Resize a real sash, merge a tab at the center and split it back out at an edge.
   const refs=page.locator('.refs');
@@ -103,25 +104,25 @@ async function exercise(browser,offline){
   await ready();
   assert.ok((await refs.boundingBox()).width>left.width+20);
   await drag(tab('history'),refs);
-  assert.equal(await groups(),5);
+  assert.equal(await groups(),7);
   assert.equal(await page.locator('.dv-groupview').filter({has:tab('history')}).locator('[data-tab=references]').count(),1);
   await drag(tab('history'),first.locator('.world'),.86);
-  assert.equal(await groups(),6);
-  await menu('History options','Combine with Properties');
-  await menu('History options','Split below');
-  assert.equal(await groups(),6);
+  assert.equal(await groups(),8);
+  await menu('Undo History options','Combine with Alignment');
+  await menu('Undo History options','Split below');
+  assert.equal(await groups(),8);
   await tab('viewport').dblclick();
   await button('Restore 3D Viewport').waitFor();
   await page.keyboard.press('Escape');
   await button('Maximize 3D Viewport').waitFor();
   await menu('Window','Reset workspace');
   await click('Reset');
-  await click('Close Palette');
+  await click('Close Colour');
   assert.equal(await tab('palette').count(),0);
-  await menu('Window','Palette');
+  await menu('Window','Colour');
   assert.equal(await tab('palette').count(),1);
 
-  // The Properties panel can stay on one reference while another is selected.
+  // The Alignment panel can stay on one reference while another is selected.
   await click('Pin reference');
   await click('Select Side');
   await click('Increase X');
@@ -200,7 +201,7 @@ async function exercise(browser,offline){
   await click('Reset');
 
   // Empty desktops have a recovery path and can still export the document.
-  for(const id of ['3D Viewport','Tools','References','Palette','Properties','History'])await click('Close '+id);
+  for(const id of ['3D Viewport','Tools','References','Colour','Alignment','Undo History','Silhouettes','3D Occupancy','Tool Settings'])await click('Close '+id);
   await page.getByText('Kestrel is still open').waitFor();
   await click('Reset workspace');
   await click('Reset');

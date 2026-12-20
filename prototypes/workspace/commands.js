@@ -89,7 +89,17 @@ export function createCommands(s,tools){
   const blocked=s.blocked?'Finish rebuilding or correct the reference alignment first.':'';
   const desktop=compact?'Available in a desktop layout.':'';
   global('commands.open','Search commands','Open the omnibar to search or type a command.',id=>s.openBar(id),{hidden:true});
-  global('controls.open','Controls','Preferences · Configure input devices, profiles and shortcuts.',()=>s.dialog('controls'),{aliases:['preferences','settings','keymap']});
+  global('settings.open','Settings','Edit · Customize the interface and controls.',()=>s.dialog('preferences'),{aliases:['preferences','settings']});
+  global('controls.open','Controls','Edit → Settings → Controls · Configure input devices, profiles and shortcuts.',()=>s.dialog('controls'),{aliases:['keymap']});
+  for(const [key,label] of Object.entries({status:'status bar',exportButton:'export button',searchButton:'search button',historyButtons:'undo and redo buttons'})){
+    global('interface.'+key,'Toggle '+label,'View · Show or hide the '+label+'.',()=>s.updatePrefs({[key]:!s.prefs[key]}));
+  }
+  global('interface.reset','Restore interface defaults','View · Reset the status bar and top bar buttons.',s.resetInterface);
+  global('interface.fullscreen','Toggle fullscreen','View · Enter or exit browser fullscreen.',s.toggleFullscreen,
+    {disabled:!globalThis.document?.fullscreenEnabled?'Fullscreen is unavailable.':''});
+  workspace('window.maximize','Maximize or restore active window','View · Toggle the active window between maximized and docked.',
+    ()=>desk.api.hasMaximizedGroup()?desk.api.exitMaximizedGroup():desk.api.activePanel.api.maximize(),
+    {disabled:desktop||(!desk.api?.activePanel?'Choose a window first.':'')});
   global('history.undo','Undo','Edit · Undo the last model change.',()=>s.historyStep('undo'),{aliases:['undo'],disabled:s.busy||!s.stack.past.length?'Nothing to undo.':''});
   global('history.redo','Redo','Edit · Redo the last model change.',()=>s.historyStep('redo'),{aliases:['redo'],disabled:s.busy||!s.stack.future.length?'Nothing to redo.':''});
   global('file.import','Import PNG','File · Use an image as a reconstruction reference.',()=>s.show('import'),{disabled:s.busy?'Rebuilding…':''});
@@ -99,9 +109,11 @@ export function createCommands(s,tools){
   global('help.open','Reconstruction guide','Help · Learn how mask alignment works.',()=>s.show('help'),{aliases:['help']});
   global('help.layout','Arrange panels','Help · Learn docking, workspaces, tools and navigation.',()=>s.dialog('guide'));
   for(const kind of kinds){
+    // Keep “3D Cursor” and “colour” available to the existing editing commands.
+    const name=title(kind).toLowerCase();
+    const aliases=kind==='console'?[name,'console']:['cursor','palette'].includes(kind)?[name+' window']:[name];
     workspace('panel.'+kind,'Show '+title(kind),'Window · Open or focus '+title(kind)+'.',
-      ()=>compact?s.go(kind==='settings'?'tools':kind):desk.open(kind),
-      {disabled:kind==='console'?desktop:'',aliases:kind==='console'?['command line','console']:kind==='settings'?['tool settings']:[]});
+      ()=>compact?s.go(kind):desk.open(kind),{aliases:['show '+name,...aliases]});
   }
   workspace('view.new','New 3D Viewport','Window · Add a camera alongside the current view.',
     id=>desk.newView(desk.api.getPanel(id)),{disabled:desktop});
@@ -142,12 +154,12 @@ export function createCommands(s,tools){
   edit('mirror.clear','Clear mirror axes','Tool Settings · Disable symmetry.',()=>s.setMirror([false,false,false]));
   edit('slice.set','Slice plane','Tool Settings · Limit editing to one grid plane or turn slicing off.',(_,slice)=>s.setSlice(slice),
     {syntax:'slice',args:'axis index | off',parse:sliceArg,example:'slice z 24'});
-  edit('cursor.set','Place 3D cursor','Tools · Set a fixed position in every view.',(_,xyz)=>s.place(xyz),
+  edit('cursor.set','Place 3D cursor','3D Cursor · Set a fixed position in every view.',(_,xyz)=>s.place(xyz),
     {syntax:'cursor',args:'x y z',parse:t=>[point(t)],example:'cursor 16 10 24'});
   edit('cursor.center','Centre cursor','Tools · Return the cursor to the grid centre.',()=>s.place(size.map(n=>Math.floor(n/2))));
   edit('cursor.selection','Move cursor to selection','Tools · Place the cursor on the selected cell.',()=>s.place(s.markers.selection),
     {disabled:!s.markers.selection?'Select a cell first.':''});
-  edit('colour.set','Choose colour','Palette · Choose a colour by name, hex or palette slot.',(_,slot)=>s.choose(slot),
+  edit('colour.set','Choose colour','Colour · Choose a colour by name, hex or palette slot.',(_,slot)=>s.choose(slot),
     {syntax:'colour',aliases:['color'],args:'name | hex | slot',parse:colourArg,example:'colour Signal red'});
   edit('selection.clear','Clear selection','Cancel the current action or leave maximized view.',()=>{
     if(desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();

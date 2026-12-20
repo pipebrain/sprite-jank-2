@@ -57,7 +57,7 @@ function useGamepads(enabled,latest){
 
 export function useCommands(s,tools,paused){
   const {desk}=s;
-  const [target,setTarget]=useState(null);
+  const [target,setTarget]=useState(null),[initialLine,setInitialLine]=useState('');
   const [entries,writeLog]=useState([]),counter=useRef(0);
   const [prefs,setPrefs]=useState(readPrefs);
   const [message,setMessage]=useState('');
@@ -68,13 +68,17 @@ export function useCommands(s,tools,paused){
     clearTimeout(timer.current);
     timer.current=setTimeout(()=>setMessage(''),3200);
   }
-  function update(data){
+  function update(data,confirmation){
     setPrefs(data);
-    try{localStorage.setItem(key,JSON.stringify(data));}catch{note('Saved for this session only.');}
+    try{
+      localStorage.setItem(key,JSON.stringify(data));
+      if(confirmation)note(confirmation);
+    }catch{note('Saved for this session only.');}
   }
-  function openBar(id){
+  function openBar(id,line=''){
     if(id)desk.last=id;
     setTarget(id||null);
+    setInitialLine(line);
     s.dialog('commands');
   }
   const commands=createCommands({...s,openBar},tools);
@@ -125,12 +129,17 @@ export function useCommands(s,tools,paused){
     const stars=prefs.stars.includes(id)?prefs.stars.filter(s=>s!==id):[id,...prefs.stars];
     update({...prefs,stars});
   }
+  // Keep selections with their entries when Dockview remounts a panel.
+  function toggleRecord(number){
+    writeLog(history=>history.map(e=>e.number===number?{...e,selected:!e.selected}:e));
+  }
   function addMacro(name,lines){
     name=name.trim();
     if(!/^[\w -]{1,32}$/.test(name))return 'Use up to 32 letters, numbers, spaces, underscores or hyphens.';
     if(prefs.macros.some(m=>m.name.toLowerCase()===name.toLowerCase()))return 'That name is already in use.';
     if(!lines.length||lines.length>64)return 'Choose 1–64 commands.';
-    update({...prefs,macros:[...prefs.macros,{name,lines}]});
+    update({...prefs,macros:[...prefs.macros,{name,lines}]},'Saved @'+name+'.');
+    writeLog(history=>history.map(e=>e.selected?{...e,selected:false}:e));
   }
   function removeMacro(name){update({...prefs,macros:prefs.macros.filter(m=>m.name!==name)});}
   async function play(macro,id){
@@ -151,16 +160,16 @@ export function useCommands(s,tools,paused){
     }finally{setPlaying(false);}
   }
   const api={commands,controls,shortcut:id=>controls.shortcut(id),run,runAt,reason,applyAt,strokeAt,
-    entries,clearLog:()=>writeLog([]),target,openBar,...prefs,toggleStar,addMacro,removeMacro,play,playing,
+    entries,clearLog:()=>writeLog([]),toggleRecord,target,initialLine,openBar,...prefs,toggleStar,addMacro,removeMacro,play,playing,
     stop:()=>{cancel.current=true;},message,paused:paused||playing};
   latest.current=api;
   useGamepads(controls.enabled('gamepad'),latest);
   useEffect(()=>{
     function keydown(e){
       const a=latest.current;
-      if(e.defaultPrevented||e.isComposing||editable(e))return;
+      if(e.defaultPrevented||e.isComposing)return;
       if(a.playing&&e.key==='Escape'){e.preventDefault();a.stop();return;}
-      if(a.paused)return;
+      if(a.paused||editable(e))return;
       const id=a.controls.resolve(keyGesture(e));
       if(!id)return;
       // Keep native focus traversal and button activation outside the canvas.

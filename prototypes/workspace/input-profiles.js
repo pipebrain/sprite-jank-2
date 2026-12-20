@@ -55,7 +55,7 @@ const standard={
   '[':'brush.smaller',']':'brush.larger',F:'view.focus',Home:'view.frame',V:'view.next',Tab:'view.next',
   '=':'view.zoomIn','-':'view.zoomOut',PageUp:'ghost.deeper',PageDown:'ghost.nearer',
   Enter:'ghost.apply',P:'ghost.place','Shift+/':'help.open',Escape:'selection.clear',
-  Mouse1:'pointer.apply',Mouse2:'pointer.orbit',Mouse3:'commands.open',
+  Mouse1:'pointer.apply',Mouse2:'pointer.orbit',
   'Alt+Space+Mouse1':'pointer.orbit','Space+Mouse1':'pointer.pan','Shift+Mouse2':'pointer.pan',
   'Shift+Mouse1':'pointer.cursor','Alt+Mouse1':'pointer.sample',Wheel:'pointer.zoom',
   Touch1:'pointer.apply',Touch2:'pointer.pan',Pinch:'pointer.zoom',

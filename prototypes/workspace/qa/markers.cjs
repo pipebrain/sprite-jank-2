@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
+const {enableButtons, showPanel} = require('./ui.cjs');
 
 async function check(browser) {
   const page = await browser.newPage({offline:true, viewport:{width:1440, height:900}});
@@ -37,8 +38,9 @@ async function check(browser) {
     return shared('cursor', fields.join(','));
   }
   async function tool(label, id) {
-    await button(label).click();
-    assert.equal(await button(label).getAttribute('aria-pressed'), 'true');
+    const control = page.locator('.tool-grid').getByRole('button', {name:label, exact:true});
+    await control.click();
+    assert.equal(await control.getAttribute('aria-pressed'), 'true');
     await shared('tool', id);
   }
   async function pixels() {
@@ -56,6 +58,7 @@ async function check(browser) {
   }
 
   await page.goto(pathToFileURL(path.resolve(__dirname, '../dist/Workspace.html')).href);
+  await enableButtons(page);
   await workspace('Four views').click();
   await panels.nth(3).locator('canvas').waitFor();
   const views = {};
@@ -65,6 +68,7 @@ async function check(browser) {
   assert.equal(await button('Select').getAttribute('aria-pressed'), 'true');
   const original = await snapshot();
   const occupied = new Set(original.cells.map(cell => cell.slice(0,3).join(',')));
+  await showPanel(page, '3D Cursor');
   const initial = await cursor();
   assert.equal(initial, original.size.map(n => Math.floor(n / 2)).join(','));
   const start = await pixels();
@@ -127,6 +131,7 @@ async function check(browser) {
 
   // A larger brush previews only eligible cells. One undo removes the whole stroke.
   await page.getByLabel('Brush size').selectOption('3');
+  await showPanel(page, 'Ghost Voxel');
   await front.hover({position});
   await shared('ghost',ghost);
   const expected=[];
@@ -140,6 +145,7 @@ async function check(browser) {
   assert.deepEqual(stroke.edits.map(c=>c.slice(0,3).join()).sort(),expected.sort());
   await button('Undo').click();
   assert.deepEqual(await snapshot(),original);
+  await showPanel(page, '3D Cursor');
   await page.getByLabel('Brush size').selectOption('1');
 
   // The pointer selects the camera for F/Home, never the editing tool.
@@ -198,6 +204,19 @@ async function check(browser) {
   await panels.nth(3).waitFor();
   assert.equal(await cursor(),exact);
   await shared('ghost','');
+
+  // Closing the controls must leave both overlays active in every camera.
+  await button('Close 3D Cursor').click();
+  await button('Close Ghost Voxel').click();
+  await button('Close Tool Settings').click();
+  await tool('Paint','paint');
+  await button('Close Tools').click();
+  await shared('cursor',exact);
+  const withoutPreview=await pixels();
+  await front.hover();
+  assert(occupied.has(await shared('ghost')));
+  await shared('cursor',exact);
+  await changedEverywhere(withoutPreview);
   assert.deepEqual(await snapshot(),original);
   assert.deepEqual(errors, []);
 }

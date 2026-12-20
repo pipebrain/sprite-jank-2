@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
+const {showPanel}=require('./ui.cjs');
 
 async function check(browser){
   const page=await browser.newPage({offline:true,viewport:{width:1440,height:900}});
@@ -14,6 +15,8 @@ async function check(browser){
   const tab=name=>page.getByRole('tab',{name,exact:true});
   const press=key=>page.keyboard.press(key);
   const bar=page.getByRole('dialog',{name:'Omnibar'});
+  const history=page.getByRole('region',{name:'Command History'});
+  const macros=page.getByRole('region',{name:'Macros'});
   const field=bar.getByLabel('Search or type a command');
   const front=page.locator('[data-view=viewport-2]');
   const orbit=page.locator('[data-view=viewport]');
@@ -68,13 +71,37 @@ async function check(browser){
   await shared('cursor','2,3,4');
   await field.fill('brush size');
   await button('Star Brush size',bar).click();
-  await bar.getByRole('button',{name:/^History/}).click();
-  for(const label of ['brush size 3','mirror x on','cursor 2 3 4'])
-    await bar.getByLabel('Record '+label,{exact:true}).check();
-  await bar.getByLabel('Macro name').fill('Detail');
-  await button('Save (3)',bar).click();
-  await button('Delete macro Detail',bar).waitFor();
-  assert.ok(await button('Undo').isDisabled());
+  assert.equal(await bar.locator('.command-sections').count(),0);
+  await button('Close omnibar',bar).click();
+  await showPanel(page,'Command History');
+  await button('Recall cursor 2 3 4',history).click();
+  assert.equal(await field.inputValue(),'cursor 2 3 4');
+  await button('Close omnibar',bar).click();
+  // Select out of order. Saved commands must run chronologically.
+  for(const label of ['cursor 2 3 4','brush size 3','mirror x on'])
+    await history.getByLabel('Record '+label,{exact:true}).check();
+  await history.getByLabel('Macro name').fill('Detail');
+  await button('Save as macro',history).click();
+  await history.getByLabel('Record brush size 3',{exact:true}).check();
+  await history.getByLabel('Macro name').fill('Small');
+  await button('Save as macro',history).click();
+  await button('Clear command history',history).click();
+  assert.equal(await history.getByRole('checkbox').count(),0);
+  await button('Close Command History').click();
+  await showPanel(page,'Macros');
+  const detail=macros.getByRole('option',{name:'Run macro Detail'});
+  assert.match(await detail.innerText(),/brush size 3 → mirror x on → cursor 2 3 4/);
+  const filter=macros.getByLabel('Filter macros');
+  await filter.fill('@small');
+  assert.equal(await macros.getByRole('option').count(),1);
+  await filter.press('Escape');
+  await filter.press('ArrowDown');
+  await filter.press('Enter');
+  await page.getByText('Ran Small.',{exact:true}).waitFor();
+  await button('Delete macro Small',macros).click();
+  assert.equal(await macros.getByRole('option').count(),1);
+  await button('Close Macros').click();
+  assert.equal(await page.locator('.edits').innerText(),'0 edited');
   await page.reload();
   await front.waitFor();
   await open();
@@ -89,8 +116,10 @@ async function check(browser){
   await command('mirror x off');
   await command('brush size 1');
   await command('controls');
+  const settings=page.getByRole('dialog',{name:'Settings'});
   await page.getByLabel('Input profile').selectOption('Keyboard');
-  await button('Close',page.getByRole('dialog',{name:'Controls'})).click();
+  await button('Apply',settings).click();
+  await settings.waitFor({state:'hidden'});
   // Use the focused Front view to change X, Z, and hidden depth. Camera
   // navigation, the pointer and the persistent cursor must not move the ghost.
   await front.locator('canvas').focus();
@@ -116,10 +145,19 @@ async function check(browser){
   await dock.locator('input').fill('brush size 5');
   await dock.locator('input').press('Enter');
   assert.equal(await page.getByLabel('Brush size',{exact:true}).inputValue(),'5');
+  await dock.locator('input').press('ArrowUp');
+  assert.equal(await dock.locator('input').inputValue(),'brush size 5');
+  await dock.locator('input').fill('@det');
+  await dock.locator('input').press('Tab');
+  assert.equal(await dock.locator('input').inputValue(),'@Detail');
+  await dock.locator('input').press('Enter');
+  await page.getByText('Ran Detail.',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Brush size',{exact:true}).inputValue(),'3');
   await button('Close Command Line').click();
   await page.setViewportSize({width:390,height:844});
   await page.locator('.compact').waitFor();
-  await button('Search commands').click();
+  await button('Menu').click();
+  await page.getByRole('menuitem',{name:/^Search commands/}).click();
   await command('tool paint');
   assert.equal(await all.getAttribute('data-tool'),'paint');
   assert.deepEqual(errors,[]);

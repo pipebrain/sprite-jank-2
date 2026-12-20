@@ -55,6 +55,7 @@ async function check(browser){
   }
 
   await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await require('./ui.cjs').enableButtons(page);
   await workspace('Four views');
   const front=panel('viewport-2'),side=panel('viewport-3'),top=panel('viewport-4');
   await top.locator('canvas').waitFor();

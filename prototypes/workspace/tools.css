@@ -1,21 +1,34 @@
-.workbench .toolbox {gap:10px;padding:10px;scrollbar-width:thin}
-.workbench .tool-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
-.workbench .tool-grid button {
-  height:32px;gap:5px;padding:0 5px;justify-content:flex-start;font-size:11.5px;grid-column:auto
+.toolbox {
+  width:100%;height:100%;overflow:auto;container-type:size;scrollbar-width:thin;
+  display:flex;flex-direction:column;gap:7px;padding:10px;background:var(--panel);font-size:12px
 }
-.workbench .tool-grid button svg {width:15px;height:15px;flex-shrink:0}
+.toolbox>* {flex-shrink:0}
+.toolbox p {margin:0;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.toolbox.tools {padding:6px 8px}
+.tool-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.tool-grid button {
+  height:clamp(21px,calc((100cqh - 12px)/5),37px);color:#ccd4de;gap:5px;
+  padding:0 5px;justify-content:flex-start;font-size:12px;border-radius:5px
+}
+.tool-grid button svg {width:15px;height:15px}
 .tool-grid button span,.tool-grid kbd {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.workbench .toolbox .tool-colours,.workbench .cursor-controls,.workbench .target-info {
-  padding-top:8px
+.tool-grid kbd {margin-left:auto;font:11px var(--mono);opacity:.7}
+.tool-grid [aria-pressed=true] {background:#473329;border-color:#805337;color:#ffb079}
+.tool-grid button[aria-pressed=true]:hover {background:#5a3927;color:#ffc497}
+.tool-heading,.xyz,.xyz label {display:flex;align-items:center}
+.tool-heading {font-weight:570;gap:5px;min-height:20px}
+.tool-heading .icon {width:26px;height:26px}
+.tool-heading .icon svg {width:15px}
+.tool-heading .icon:first-of-type,.tool-heading small {margin-left:auto}
+.tool-heading small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.tool-options {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start
 }
-.workbench .toolbox .palette {gap:6px}
-.workbench .toolbox .brush-colour {width:21px;height:21px}
-.tool-options {display:flex;flex-direction:column;gap:6px;font-size:12px}
-.tool-options:not(.toolbox) {border-top:1px solid var(--line);padding-top:7px}
-.workbench .tool-options p {margin:0}
+.tool-options>* {grid-column:1/-1}
 .tool-options select {
   height:28px;width:auto;min-width:0;margin:0;padding:0 4px;
-  font-size:11.5px;background:#191d24;border-radius:4px
+  font-size:11.5px;background:#141820;border:1px solid #393f48;border-radius:4px
 }
 .option-row,.selection-ops,.brush-options,.brush-options label {display:flex;align-items:center;gap:4px}
 .option-row,.brush-options {justify-content:space-between;color:#c3cbd6}
@@ -29,23 +42,77 @@
 .slice-index output {min-width:2ch;font:12px var(--mono)}
 .selection-ops {flex-wrap:wrap}
 .selection-ops .tool-heading {font-size:11px}
-@container (max-width:257px){
-  .workbench .tool-grid kbd {display:none}
+
+.xyz {gap:5px}
+.xyz label {
+  background:#15181d;border:1px solid #393f48;flex:1;min-width:0;border-radius:5px;
+  height:30px;font:11px var(--mono);padding-left:5px;color:#a8b1bf
+}
+.xyz input {font:12px var(--mono);background:none;border:none;min-width:0;width:100%;color:#f6f7ff;text-align:center}
+.xyz input:focus-visible {outline:none}
+.xyz label:focus-within {border-color:var(--orange)}
+.target-info output {
+  background:#141820;color:#ccd8e6;font:12px var(--mono);text-align:center;
+  white-space:pre-wrap;padding:9px 2px;border-radius:5px
+}
+.target-info .invalid,.view-footer span.invalid {color:#ff7588}
+
+@container (max-width:251px) {
+  .tool-grid kbd {display:none}
+  .tool-grid button {font-size:11.5px}
   .brush-options label {flex-direction:column;align-items:stretch;flex:1;min-width:0;font-size:11px}
 }
-@container (max-width:208px){
-  .workbench .tool-grid button {padding:0 2px;font-size:11px;gap:3px;justify-content:center}
-  .workbench .tool-grid button svg {width:13px;height:13px}
+@container (max-width:207px) {
+  .tool-grid button {padding:0 2px;font-size:11px;gap:3px}
+  .tool-grid button svg {width:13px;height:13px}
 }
-@container (max-width:175px){
-  .workbench .tool-grid button span {display:none}
-  .workbench .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
-  .workbench .toolbox .tool-heading small {display:none}
+@container (min-width:510px) {
+  .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tool-grid button {height:clamp(26px,calc((100cqh - 3px)/2),40px);justify-content:center}
+  .tool-grid kbd {display:none}
 }
-@container (max-height:430px){
-  .workbench .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
-  .workbench .tool-grid button {justify-content:center}
-  .workbench .tool-grid button span,.workbench .tool-grid button kbd {display:none}
+@container (max-width:177px) or ((max-height:116px) and (max-width:509px)) {
+  .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tool-grid button {height:clamp(22px,calc((100cqh - 3px)/2),39px);justify-content:center}
+  .tool-grid button span,.tool-grid kbd {display:none}
 }
-.workbench.compact .toolbox {padding:10px max(12px,calc((100vw - 370px)/2))}
-.workbench.compact .tool-grid button {height:36px}
+@container (max-height:100px) {
+  .cursor-controls p {display:none}
+}
+@container (max-height:123px) {
+  .tool-options select,.tool-options .option-row button {height:23px}
+  .tool-options .tool-heading {min-height:16px}
+}
+@container (max-height:108px) and (min-width:230px) {
+  .brush-options label {flex-direction:row;align-items:center;flex:auto;font-size:12px}
+  .brush-options + .option-row,.brush-options + .option-row + .option-row {grid-column:auto;gap:3px;font-size:11px}
+  .tool-options .option-row button {min-width:21px;padding:0 3px}
+  .tool-options .option-row select {max-width:73px}
+}
+
+/* A narrow Colour window has room for the current colour beneath the grid. */
+.desktop .swatches {
+  display:grid;grid-auto-flow:column;container-type:size;
+  align-content:safe center;justify-content:stretch;gap:0;padding:0 10px
+}
+.desktop .pigment {margin-left:14px}
+@container (max-width:450px) {
+  .desktop .swatches .palette {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-column:1;gap:6px}
+  .desktop .swatches .palette button {width:100%;height:clamp(20px,12cqw,34px)}
+}
+@container (max-width:450px) and (max-height:108px) {
+  .desktop .swatches .palette button {height:clamp(17px,calc((100cqh - 18px)/2),30px)}
+}
+@container (max-width:450px) and (min-height:109px) {
+  .desktop .swatches .pigment {display:flex;grid-column:1;margin:5px auto 0;padding:0;border:0;width:auto}
+  .desktop .swatches .pigment i {width:24px;height:24px}
+}
+.compact .toolbox {padding:14px max(14px,calc((100vw - 380px)/2));gap:12px}
+.compact .tool-grid button {height:44px;font-size:13px;padding:0 9px}
+.compact .toolbox .icon,.compact .tool-options button,.compact .tool-options select,.compact .xyz label {
+  min-width:36px;height:38px
+}
+@media (max-height:450px) {
+  .compact .toolbox {padding:8px 12px}
+  .compact .tool-grid button {height:clamp(31px,calc((100cqh - 3px)/2),49px);font-size:12px;padding:0 4px}
+}

@@ -2,21 +2,26 @@
 // live above the tab strip and are shared by all workspaces.
 const key='spritejank.kestrel.workspaces.v2';
 const legacyKey='spritejank.kestrel.layout.v1';
-export const kinds=['viewport','tools','references','properties','palette','history','settings','console'];
+// Keep existing IDs in saved Dockview trees and user-defined bindings.
+const windows={
+  viewport:'3D Viewport',tools:'Tools',settings:'Tool Settings',palette:'Colour',
+  cursor:'3D Cursor',ghost:'Ghost Voxel',references:'References',properties:'Alignment',
+  silhouettes:'Silhouettes',occupancy:'3D Occupancy',history:'Undo History',
+  console:'Command Line',commandHistory:'Command History',macros:'Macros'
+};
+export const kinds=Object.keys(windows);
 export const isView=id=>/^viewport(?:-[1-9]\d*)?$/.test(id);
 export const kind=id=>isView(id)?'viewport':id;
 export const templates={
   layout:'Layout',reconstruction:'Reconstruction',quad:'Four views',single:'Single viewport'
 };
 export function title(id){
-  if(id==='settings')return 'Tool Settings';
-  if(id==='console')return 'Command Line';
   if(isView(id))return id==='viewport'?'3D Viewport':'3D Viewport '+id.split('-')[1];
-  return id[0].toUpperCase()+id.slice(1);
+  return windows[id];
 }
 
 function dimensions(id){
-  if(id==='console')return {minimumWidth:248,minimumHeight:135};
+  if(['console','commandHistory','macros'].includes(id))return {minimumWidth:248,minimumHeight:135};
   return {minimumWidth:isView(id)?218:158,minimumHeight:isView(id)?165:84};
 }
 function add(api,id,ref,direction,initial={}){
@@ -29,31 +34,42 @@ function add(api,id,ref,direction,initial={}){
 
 function preset(api,template){
   const scene=add(api,'viewport');
+  const sideWidth=Math.max(218,Math.min(260,innerWidth*.17));
+  const high=innerHeight>=720;
+  const tab=(id,ref)=>add(api,id,ref,'within',{inactive:true});
   if(template==='quad'){
-    const toolsWidth=Math.max(180,Math.min(220,innerWidth*.15));
-    add(api,'tools',scene,'left',{initialWidth:toolsWidth});
-    const side=add(api,'viewport-2',scene,'right',{initialWidth:(api.width-toolsWidth)/2});
+    const tools=add(api,'tools',scene,'left',{initialWidth:sideWidth});
+    const side=add(api,'viewport-2',scene,'right',{initialWidth:(api.width-sideWidth)/2});
     add(api,'viewport-3',scene,'below');
     add(api,'viewport-4',side,'below');
-  }else if(template!=='single'){
-    if(template==='reconstruction'){
-      const refs=add(api,'references',scene,'left',{initialWidth:Math.max(192,Math.min(292,innerWidth*.18))});
-      add(api,'tools',refs,'above',{initialHeight:Math.min(295,Math.max(225,innerHeight*.34))});
-      add(api,'palette',scene,'below',{initialHeight:104});
-    }else{
-      add(api,'tools',scene,'left',{initialWidth:210});
-    }
-    const props=add(api,'properties',scene,'right',{initialWidth:Math.max(250,Math.min(344,innerWidth*.223))});
-    if(template==='layout')add(api,'history',props,'below',{initialHeight:Math.min(210,innerHeight*.22)});
-    else add(api,'history',props,'within',{inactive:true});
-    props.api.setActive();
+    // Each split consumes height from its immediate neighbour. Allocate the
+    // whole stack below Tools first so the last split can still fit its fields.
+    const tall=innerHeight>=790;
+    const settings=add(api,'settings',tools,'below',{initialHeight:api.height-(tall?208:175)});
+    const colour=add(api,'palette',settings,'below',{initialHeight:tall?316:high?176:142});
+    const cursor=tall?add(api,'cursor',colour,'below',{initialHeight:151}):tab('cursor',colour);
+    tab('ghost',cursor);
+  }else if(template==='reconstruction'){
+    const refs=add(api,'references',scene,'left',{initialWidth:sideWidth});
+    add(api,'tools',refs,'above',{initialHeight:high?170:130});
+    const props=add(api,'properties',scene,'right',{initialWidth:Math.max(265,Math.min(350,innerWidth*.23))});
+    tab('history',props);
+    const scores=high?add(api,'silhouettes',props,'below',{initialHeight:api.height-226}):tab('silhouettes',props);
+    tab('occupancy',scores);
+    add(api,'settings',high?scores:props,'below',{initialHeight:high?Math.min(222,innerHeight*.24):140});
+    add(api,'palette',scene,'below',{initialHeight:104});
+  }else if(template==='layout'){
+    const tools=add(api,'tools',scene,'left',{initialWidth:sideWidth});
+    const settings=add(api,'settings',tools,'below',{initialHeight:api.height-(high?239:160)});
+    const colour=add(api,'palette',settings,'below',{initialHeight:high?187:140});
+    tab('cursor',colour);
   }
   scene.api.setActive();
 }
 
 function newTab(id,template,name=templates[template]){
   return {
-    id,template,name,tree:null,toolsVersion:1,screen:'viewport',pinned:null,linked:[],hiddenAxes:[],overlays:{},
+    id,template,name,tree:null,windowVersion:1,screen:'viewport',pinned:null,linked:[],hiddenAxes:[],overlays:{},
     cameras:template==='quad'?{'viewport-2':{view:'Front'},'viewport-3':{view:'Side'},'viewport-4':{view:'Top'}}:{}
   };
 }
@@ -65,6 +81,29 @@ function validTree(tree){
   return Object.entries(tree.panels).every(([id,panel])=>kinds.includes(kind(id))&&panel?.id===id&&
     panel.contentComponent===kind(id)&&(!panel.tabComponent||panel.tabComponent==='props.defaultTabComponent'));
 }
+
+// Split legacy compound editors into ordinary inactive tabs in the same
+// rectangle. Preserve the active tab, every split size and all camera IDs.
+function separateWindows(tree){
+  const children={
+    tools:['settings','palette','cursor','ghost'],properties:['silhouettes','occupancy'],
+    console:['commandHistory','macros']
+  };
+  function visit(node){
+    if(node.type==='branch')return node.data.forEach(visit);
+    const tabs=node.data.views;
+    for(const id of [...tabs]){
+      const panel=tree.panels[id];
+      panel.title=title(id);
+      for(const child of children[id]||[]){
+        if(tree.panels[child])continue;
+        tree.panels[child]={id:child,title:title(child),contentComponent:child,...dimensions(child)};
+        tabs.push(child);
+      }
+    }
+  }
+  try{visit(tree.grid.root);return tree;}catch{return null;}
+}
 const validName=name=>typeof name==='string'&&name.trim().length>0&&name.length<=32;
 function readTabs(){
   const data=read(key);
@@ -74,13 +113,13 @@ function readTabs(){
       !Object.hasOwn(templates,item.template))continue;
     const tab=newTab(item.id,item.template,item.name);
     if(validTree(item.tree)){
-      tab.tree=item.tree;
+      tab.tree=item.windowVersion?item.tree:separateWindows(item.tree);
       for(const [id,camera] of Object.entries(item.cameras||{})){
         if(isView(id)&&camera&&typeof camera==='object')tab.cameras[id]=camera;
       }
       if(Array.isArray(item.linked))tab.linked=item.linked.filter(id=>isView(id)&&item.tree.panels[id]);
     }
-    if(kinds.includes(item.screen)&&!['settings','console'].includes(item.screen))tab.screen=item.screen;
+    if(kinds.includes(item.screen))tab.screen=item.screen;
     if([0,1,2].includes(item.pinned))tab.pinned=item.pinned;
     if(Array.isArray(item.hiddenAxes))tab.hiddenAxes=item.hiddenAxes.filter(isView);
     for(const [view,opacity] of Object.entries(item.overlays||{})){
@@ -103,7 +142,7 @@ function readTabs(){
     const template=old.name==='Four views'||Object.keys(old.tree.panels).filter(isView).length===4?'quad':'reconstruction';
     const existing=!suffix&&items.find(item=>item.name===old.name);
     const tab=existing||newTab(suffix?'saved':'imported',template,suggestName(items,old.name));
-    Object.assign(tab,{tree:old.tree,cameras:old.cameras||{},stackTools:!old.toolsVersion});
+    Object.assign(tab,{tree:separateWindows(old.tree),cameras:old.cameras||{},stackTools:!old.toolsVersion});
     if(!existing)items.push(tab);
     if(!suffix)active=tab.id;
   }
@@ -169,12 +208,9 @@ export function createLayout(){
       this.detach();
       this.api=api;
       this.attached=[
-        api.onDidAddPanel(panel=>{if(panel.id==='settings'&&!this.loading)this.publish();}),
-        api.onDidRemovePanel(panel=>{if(panel.id==='settings'&&!this.loading)this.publish();}),
         api.onDidLayoutChange(()=>this.queue()),
         api.onDidActivePanelChange(panel=>{
           if(isView(panel?.id))this.last=panel.id;
-          if(!this.loading&&api.getPanel('settings'))this.publish();
           this.queue();
         }),
         api.onDidMaximizedGroupChange(()=>{if(!this.loading)this.publish();})
@@ -302,23 +338,35 @@ export function createLayout(){
       if(api.hasMaximizedGroup())api.exitMaximizedGroup();
       const panel=api.getPanel(id);
       if(panel){panel.api.setActive();return;}
-      if(id==='console'){
-        // Keep the quadrants balanced when opening a command line in Four views.
-        add(api,id,null,api.panels.length?'below':undefined,{initialHeight:Math.min(245,innerHeight*.25)});
+      if(['console','commandHistory','macros'].includes(id)){
+        // Full-width rows keep the quadrants balanced in Four views.
+        const peer=['console','commandHistory','macros'].map(name=>api.getPanel(name)).find(Boolean);
+        if(peer)add(api,id,peer,'within');
+        else add(api,id,null,api.panels.length?'below':undefined,{initialHeight:Math.min(245,innerHeight*.25)});
         return;
       }
       if(id==='tools'){
         const refs=api.getPanel('references');
-        if(refs)add(api,id,refs,'above',{initialHeight:Math.min(295,Math.max(225,innerHeight*.34))});
+        if(refs)add(api,id,refs,'above',{initialHeight:170});
         else add(api,id,null,api.panels.length?'left':undefined,{initialWidth:205});
         return;
       }
       const scene=api.getPanel(this.last)||api.panels.find(p=>isView(p.id))||api.activePanel;
+      if(!ref&&['settings','cursor','ghost','palette'].includes(id)){
+        const sibling=id==='cursor'?api.getPanel('ghost'):id==='ghost'?api.getPanel('cursor'):null;
+        if(sibling){add(api,id,sibling,'within');return;}
+        const column=api.getPanel('tools');
+        if(column){
+          add(api,id,column,'below',{initialHeight:id==='settings'?220:160});
+          return;
+        }
+      }
       if(!ref){
         ref=scene;
         direction=!ref?undefined:id==='references'?'left':id==='palette'?'below':'right';
-        if(id==='history'||id==='properties'){
-          const pair=api.getPanel(id==='history'?'properties':'history');
+        if(['history','properties','silhouettes','occupancy'].includes(id)){
+          const other={history:'properties',properties:'history',silhouettes:'occupancy',occupancy:'silhouettes'};
+          const pair=api.getPanel(other[id]);
           if(pair){ref=pair;direction='within';}
         }
       }

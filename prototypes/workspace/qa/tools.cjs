@@ -1,6 +1,7 @@
 // Exercise the real pointer path and verify edits in the downloaded document.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const {enableButtons,showPanel}=require('./ui.cjs');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -17,6 +18,7 @@ async function check(browser){
     return JSON.parse(await fs.readFile(await file.path(),'utf8'));
   }
   await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await enableButtons(page);
   await page.getByRole('tab',{name:'Four views',exact:true}).click();
   const front=page.locator('[data-view=viewport-2] canvas');
   await front.waitFor();
@@ -37,6 +39,7 @@ async function check(browser){
   await click('Eyedropper');
   await front.click();
   assert.equal(await button('Paint').getAttribute('aria-pressed'),'true');
+  await showPanel(page,'Colour');
   assert.equal(await button('Use Navy').getAttribute('aria-pressed'),'true');
   assert(await button('Undo').isDisabled());
   await click('Use Signal red');
@@ -52,6 +55,7 @@ async function check(browser){
   await click('Box Select');
   await drag(.05,.02);
   assert(await button('Undo').isDisabled());
+  await showPanel(page,'Tool Settings');
   await click('Erase selection');
   const erased=await snapshot();
   assert(erased.edits.length>1&&erased.edits.every(c=>c[3]===0));

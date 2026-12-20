@@ -27,6 +27,7 @@ async function check(browser) {
   }
 
   await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await require('./ui.cjs').enableButtons(page);
   await page.getByRole('tab',{name:'Four views'}).click();
   await canvas.waitFor();
   const original = await model();
@@ -85,16 +86,26 @@ async function check(browser) {
   assert.equal(await front.getAttribute('data-tool'),'paint','Alt-click samples the surface');
   await canvas.click({button:'right'});
   const bar = page.getByRole('dialog',{name:'Omnibar'});
+  assert(await bar.isHidden());
+  assert(await page.getByRole('menu').isHidden());
+  await button('Edit').click();
+  await page.getByRole('menuitem',{name:/^Settings/}).click();
+  await page.getByRole('checkbox',{name:'Right-click menus'}).check();
+  await button('Apply').click();
+  await canvas.click({button:'right'});
+  await page.getByRole('menuitem',{name:/^Search commands/}).click();
   await bar.waitFor();
   await page.keyboard.press('Escape');
   await bar.waitFor({state:'hidden'});
 
-  // The Mouse preset reassigns right-drag from the omnibar to orbit.
+  // An explicit Mouse binding takes precedence even with right-click menus enabled.
   await button('Edit').click();
-  await page.getByRole('menuitem',{name:/^Controls/}).click();
+  await page.getByRole('menuitem',{name:/^Settings/}).click();
+  await button('Controls').click();
   await page.getByLabel('Input profile').selectOption({label:'Mouse'});
-  await button('Done').click();
+  await button('Apply').click();
   await pan('right');
+  assert(await page.getByRole('menu').isHidden());
   assert.equal(await angle.inputValue(),'Orbit');
   assert(await bar.isHidden());
   assert(await button('Undo').isDisabled());

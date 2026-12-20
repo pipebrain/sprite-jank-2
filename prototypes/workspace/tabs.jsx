@@ -1,7 +1,7 @@
 import React,{useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {
   PanelsTopLeft,Scan,LayoutGrid,PanelRight,Plus,ChevronDown,Copy,Pencil,Trash2,
-  ArrowLeft,ArrowRight,RotateCcw,HardDrive,TriangleAlert
+  ArrowLeft,ArrowRight,RotateCcw
 } from 'lucide-react';
 import {Dialog,IconButton} from './studio.jsx';
 import {Session} from './panels.jsx';
@@ -9,14 +9,14 @@ import {templates,suggestName} from './layout.js';
 
 const icons={layout:PanelRight,reconstruction:PanelsTopLeft,quad:LayoutGrid,single:Scan};
 const descriptions={
-  layout:'Model, tools, properties and history',
+  layout:'Model, tools, tool settings and colour',
   reconstruction:'Reference images, editing and alignment',
   quad:'Orbit, front, side and top views',
   single:'One full-size 3D viewport'
 };
 
 export function WorkspaceTabs(){
-  const {desk,popup,run}=useContext(Session);
+  const {desk,popup,run,prefs}=useContext(Session);
   const list=useRef(),drag=useRef(null);
   const [over,setOver]=useState(null);
   const {active,items}=desk;
@@ -67,7 +67,7 @@ export function WorkspaceTabs(){
           <button role="tab" aria-selected={selected} tabIndex={selected?0:-1} draggable
             title={name+' · Double-click to rename · Drag to reorder'}
             onKeyDown={e=>keys(e,i)} onClick={()=>{if(!selected)run('workspace.switch',name);}}
-            onDoubleClick={()=>run('workspace.rename')} onContextMenu={e=>options(e,id)}
+            onDoubleClick={()=>run('workspace.rename')} onContextMenu={prefs.contextMenus?e=>options(e,id):undefined}
             onDragStart={e=>{
               drag.current=id;
               e.dataTransfer.effectAllowed='move';
@@ -82,10 +82,6 @@ export function WorkspaceTabs(){
       })}
     </div>
     <IconButton icon={Plus} label="New workspace" onClick={()=>run('workspace.new')}/>
-    <span className={'storage-state'+(desk.temporary?' warning':'')} role="status"
-      title={desk.temporary?'Local storage unavailable. Layouts will be lost on reload.':'Export JSON to keep a copy of model edits.'}>
-      {desk.temporary?<><TriangleAlert/><span>Session layouts only</span></>:<><HardDrive/>Layouts saved locally</>}
-    </span>
   </div>;
 }
 

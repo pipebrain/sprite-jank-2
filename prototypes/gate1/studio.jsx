@@ -172,11 +172,19 @@ function Stepper({axis,value,set,limit}) {
   </div>;
 }
 
-function Inspect({report,active,source,update,show,blocked}){
-  const view=views[active], issue=report.missing+report.excess>0;
+function Inspect(props){
   return <>
+    <AlignmentSection {...props}/>
+    <SilhouettesSection {...props}/>
+    <OccupancySection {...props}/>
+  </>;
+}
+
+export function AlignmentSection({active,source,update,show,heading}){
+  const view=views[active];
+  return (
     <section className="alignment">
-      <div className="heading"><h2><SlidersHorizontal/>Alignment</h2>
+      <div className="heading">{heading??<h2><SlidersHorizontal/>Alignment</h2>}
         <IconButton label="Reset offsets" icon={RotateCcw} disabled={!source.x&&!source.y}
           onClick={()=>update({x:0,y:0})}/></div>
       <div className="spread"><span>{view.label} offset</span><small>PX</small></div>
@@ -191,8 +199,14 @@ function Inspect({report,active,source,update,show,blocked}){
       </div>
       {source.filename&&<div className="filename" title={source.filename}>{source.filename}</div>}
     </section>
+  );
+}
+
+export function SilhouettesSection({report,source,show,blocked,title='Silhouettes'}){
+  const issue=report.missing+report.excess>0;
+  return (
     <section className="scores">
-      <div className="heading"><h2><ScanLine/>Silhouettes</h2>
+      <div className="heading"><h2><ScanLine/>{title}</h2>
         <IconButton icon={Info} label="How scores work" onClick={()=>show('help')}/></div>
       <div className={'summary'+(issue?' warn':'')}>
         <div className="spread"><span>Mask IoU</span><strong>{pct(report.iou)}</strong></div>
@@ -210,8 +224,13 @@ function Inspect({report,active,source,update,show,blocked}){
           {source.shifted && source.enabled && source.y!==3?'Align the shifted side by setting Y to +3.':'Pink shows missing pixels. Cyan shows extra pixels.'}</div>
         :<div className="good"><Check/>All active masks match</div>}
     </section>
+  );
+}
+
+export function OccupancySection({report,title='3D occupancy'}){
+  return (
     <section className="volume">
-      <h2><Box/>3D occupancy</h2>
+      <h2><Box/>{title}</h2>
       {report.volume?<><div className="summary">
         <div className="spread"><span>Volume IoU</span><strong>{pct(report.volume.iou)}</strong></div>
         <div className="meter"><i style={{width:report.volume.iou*100+'%'}}/></div>
@@ -221,7 +240,7 @@ function Inspect({report,active,source,update,show,blocked}){
       <p>Compared with the {fmt(report.volume.hit+report.volume.missing)} voxels in the original model.</p></>:
         <p>The original volume is unknown for imported images.</p>}
     </section>
-  </>;
+  );
 }
 
 function Scene({cells,edit,tool,selectTool,slot,choose,expanded,toggleFull,blocked}) {

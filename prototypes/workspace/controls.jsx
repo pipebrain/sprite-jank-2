@@ -1,8 +1,8 @@
 import React,{useMemo,useRef,useState} from 'react';
 import {
-  Plus,X,Copy,Pencil,Trash2,RotateCcw,Upload,Download,Keyboard,Mouse,Hand,Gamepad2,Search,Check
+  Plus,X,Copy,Pencil,Trash2,RotateCcw,Upload,Download,Keyboard,Mouse,Hand,Gamepad2,Check
 } from 'lucide-react';
-import {Dialog,IconButton,save} from './studio.jsx';
+import {IconButton,save} from './studio.jsx';
 import {
   keyGesture,display,deviceOf,keys,modifiers,devices,presets,compatible,bindable,
   validName,uniqueName,taken,encode,decode
@@ -38,9 +38,7 @@ export function useControls(commands){
   const builtins=useMemo(()=>presets(ids),[ids]);
   const [state,setState]=useState(()=>load(ids,builtins));
   return useMemo(()=>{
-    const profiles=[...builtins,...state.custom];
-    const profile=profiles.find(p=>p.name===state.active);
-    const builtin=builtins.includes(profile);
+    const profile=[...builtins,...state.custom].find(p=>p.name===state.active);
     const enabled=device=>profile.devices[device]===true;
     const resolve=gesture=>{
       if(!enabled(deviceOf(gesture)))return;
@@ -52,36 +50,53 @@ export function useControls(commands){
       const id=resolve(gesture);
       if(id&&!shortcuts.has(id))shortcuts.set(id,display(gesture));
     }
-    function select(active,custom=state.custom){
+    function commit({active,custom}){
       let temporary=false;
       try{
         localStorage.setItem(storageKey,JSON.stringify({version:1,active,profiles:custom.map(encode)}));
       }catch{temporary=true;}
       setState({active,custom,temporary});
     }
-    function add(next){
-      const name=uniqueName(profiles,next.name);
-      select(name,[...state.custom,{...next,name}]);
-    }
-    function update(changes){
-      const next={...profile,...changes};
-      if(builtin)add({...next,name:profile.name+' custom'});
-      else select(next.name,state.custom.map(p=>p===profile?next:p));
-    }
-    return {profiles,profile,builtins,builtin,temporary:state.temporary,enabled,resolve,
-      shortcut:id=>shortcuts.get(id)||'',select,update,add,
-      remove:()=>select(profile.base,state.custom.filter(p=>p!==profile)),
-      reset:()=>update({...builtins.find(p=>p.name===profile.base),name:profile.name}),
-      importProfile:data=>add(decode(data,ids,builtins)),
-      assign(gesture,id){
-        const bindings={...profile.bindings};
-        if(!id)delete bindings[gesture];
-        else if(ids.has(id)&&compatible(id,gesture))bindings[gesture]=id;
-        else return;
-        update({bindings});
-      }
-    };
+    return {state,ids,builtins,commit,profile,temporary:state.temporary,enabled,resolve,
+      shortcut:id=>shortcuts.get(id)||''};
   },[state,builtins,ids]);
+}
+
+// Settings owns the draft for its entire lifetime, including category switches.
+// Never enable a device or change the live shortcut map before Apply.
+export function useControlDraft(controls){
+  const {builtins,ids}=controls;
+  const [draft,setDraft]=useState(controls.state);
+  const profiles=[...builtins,...draft.custom];
+  const profile=profiles.find(p=>p.name===draft.active);
+  const builtin=builtins.includes(profile);
+  function select(active,custom=draft.custom){
+    setDraft({active,custom});
+  }
+  function add(next){
+    const name=uniqueName(profiles,next.name);
+    select(name,[...draft.custom,{...next,name}]);
+  }
+  function update(changes){
+    const next={...profile,...changes};
+    if(builtin)add({...next,name:profile.name+' custom'});
+    else select(next.name,draft.custom.map(p=>p===profile?next:p));
+  }
+  return {profiles,profile,builtins,builtin,select,update,add,
+    enabled:device=>profile.devices[device]===true,
+    apply:()=>{if(draft!==controls.state)controls.commit(draft);},
+    remove:()=>select(profile.base,draft.custom.filter(p=>p!==profile)),
+    reset:()=>update({...builtins.find(p=>p.name===profile.base),name:profile.name}),
+    importProfile:data=>add(decode(data,ids,builtins)),
+    exportProfile:()=>save('SpriteJank-controls.json',JSON.stringify(encode(profile),null,2)+'\n'),
+    assign(gesture,id){
+      const bindings={...profile.bindings};
+      if(!id)delete bindings[gesture];
+      else if(ids.has(id)&&compatible(id,gesture))bindings[gesture]=id;
+      else return;
+      update({bindings});
+    }
+  };
 }
 
 function BindingEditor({command,commands,controls,back}){
@@ -177,20 +192,27 @@ function ProfileEditor({action,controls,back}){
   </form>;
 }
 
-export function Controls({controls,commands,dismiss}){
-  const {profile,builtin,builtins,profiles}=controls;
-  const [filter,search]=useState(''),[context,scope]=useState('All commands');
-  const [action,setAction]=useState(null),[error,report]=useState('');
-  const file=useRef(),list=useRef(),last=useRef();
+export function controlRows(commands,profile,query){
   const available=bindable(commands);
   const bindings=new Map(available.map(c=>[c.id,[]]));
   for(const [gesture,id] of Object.entries(profile.bindings))bindings.get(id)?.push(gesture);
-  const rows=available.filter(c=>{
-    if(context!=='All commands'&&context!==c.context)return false;
+  const searchAll=['controls','input','profile','shortcut','binding','keyboard','mouse','touch','gamepad',
+    'device','keymap',profile.name.toLowerCase()].some(term=>term.includes(query));
+  const rows=searchAll?available:available.filter(c=>{
     const inputs=bindings.get(c.id);
     return [c.label,c.context,c.id,c.description,...inputs,...inputs.map(display)]
-      .join(' ').toLowerCase().includes(filter.trim().toLowerCase());
+      .join(' ').toLowerCase().includes(query);
   });
+  return {rows,available,bindings};
+}
+
+export function Controls({controls,results,action,setAction}){
+  const {profile,builtin,builtins,profiles}=controls;
+  const [context,scope]=useState('All commands');
+  const [error,report]=useState('');
+  const file=useRef(),list=useRef(),last=useRef();
+  const {available,bindings}=results;
+  const rows=results.rows.filter(c=>context==='All commands'||context===c.context);
   function edit(next){
     last.current=document.activeElement;
     setAction(next);report('');
@@ -209,7 +231,7 @@ export function Controls({controls,commands,dismiss}){
       report('');
     }catch(err){report(err instanceof SyntaxError?'Choose a valid JSON profile.':err.message);}
   }
-  return <Dialog title="Controls" dismiss={action?back:dismiss}>
+  return <>
     <div className="input-settings" hidden={!!action}>
       <div className="input-toolbar">
         <select aria-label="Input profile" value={profile.name} onChange={e=>{controls.select(e.target.value);report('');}}>
@@ -224,8 +246,7 @@ export function Controls({controls,commands,dismiss}){
         <IconButton icon={Trash2} label="Delete profile" disabled={builtin} onClick={()=>edit('Delete')}/>
         <input hidden type="file" ref={file} accept="application/json,.json" onChange={read}/>
         <IconButton icon={Upload} label="Import profile" onClick={()=>file.current.click()}/>
-        <IconButton icon={Download} label="Export profile" onClick={()=>
-          save('SpriteJank-controls.json',JSON.stringify(encode(profile),null,2)+'\n')}/>
+        <IconButton icon={Download} label="Export profile" onClick={controls.exportProfile}/>
       </div>
       {error&&<p role="alert">{error}</p>}
       <div className="input-devices">
@@ -236,9 +257,8 @@ export function Controls({controls,commands,dismiss}){
           })}><Icon/>{name}{enabled&&<Check/>}</button>;
         })}
       </div>
-      <div className="input-search">
-        <label><Search/><input type="search" aria-label="Search controls" placeholder="Search commands or inputs"
-          value={filter} onChange={e=>{search(e.target.value);list.current.scrollTop=0;}}/></label>
+      <div className="input-filter">
+        <p>{builtin?'Editing a preset creates a custom copy.':'Select a binding to remove it.'}</p>
         <select aria-label="Command context" value={context} onChange={e=>{scope(e.target.value);list.current.scrollTop=0;}}>
           {['All commands',...new Set(available.map(c=>c.context))].map(name=><option key={name}>{name}</option>)}
         </select>
@@ -261,12 +281,8 @@ export function Controls({controls,commands,dismiss}){
           <IconButton icon={Plus} label={'Add binding for '+c.label} onClick={()=>edit(c)}/>
         </div>)}
       </div>
-      <footer><p role="status">{controls.temporary?'Storage unavailable. Changes last for this session.':
-        builtin?'Editing a preset creates a custom copy.':'Changes are saved on this device.'}</p>
-        <button className="primary" onClick={dismiss}>Done</button>
-      </footer>
     </div>
     {typeof action==='string'?<ProfileEditor action={action} controls={controls} back={back}/>:
       action&&<BindingEditor command={action} commands={available} controls={controls} back={back}/>}
-  </Dialog>;
+  </>;
 }
