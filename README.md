@@ -1,5 +1,7 @@
 # SpriteJank 2.0
 
+**Branch preview** — [Try the dockable workspace](prototypes/workspace/README.md) · [See two views of one model](prototypes/workspace/evidence/two-views.png)
+
 **[Open Kestrel in your browser](https://pipebrain.github.io/sprite-jank-2/)** · [Download the offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) · [MIT license](LICENSE)
 
 Kestrel is a browser-based voxel editor. Start with the included robot or bring your own transparent PNGs. Align front, side and top views, edit the reconstructed model, and export a JSON snapshot. The editor processes your images locally. No sign-in or API key is required.

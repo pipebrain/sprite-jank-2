@@ -263,70 +263,10 @@ function Scene({cells,edit,tool,selectTool,slot,choose,expanded,toggleFull,block
   </section>;
 }
 
-function Studio({initial,pristine,solve}) {
-  const [stack,dispatch]=useReducer(history,{past:[],present:initial,future:[]});
-  const doc=stack.present;
-  const [active,pick]=useState(0), [slot,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
-  const [expanded,expand]=useState(false), [modal,show]=useState(null), [error,setError]=useState('');
-  const [busy,setBusy]=useState(false), busyRef=useRef(false);
-  const cells=useMemo(()=>materialize(doc),[doc]);
-  const truthCells=useMemo(readTruth,[]);
-  const report=useMemo(()=>measurements(cells,doc.refs,truthCells),[cells,doc.refs,truthCells]);
-  const source=doc.refs[active], enabled=doc.refs.filter(r=>r.enabled).length;
+export function ReferenceList({doc,active,report,pick,update,loadExample,busy}){
+  const enabled=doc.refs.filter(r=>r.enabled).length;
   const shifted=doc.refs.some(r=>r.shifted);
-  const dismiss=()=>show(null);
-  function historyStep(dir){if(!busyRef.current){dispatch(dir);setError('');}}
-  async function build(refs,reset=false) {
-    if(busyRef.current) return;
-    busyRef.current=true;setBusy(true);setError('');
-    try {dispatch(await rebuild(doc,refs,solve,reset));}
-    catch(err){setError(err.message);}
-    finally {busyRef.current=false;setBusy(false);}
-  }
-  function update(changes,index=active){
-    return build(doc.refs.map((r,i)=>i===index?{...r,...changes}:r));
-  }
-  function loadExample(shift) {
-    pick(shift?1:0);selectTool('orbit');build(example(pristine,shift),true);
-  }
-  function choose(s){setSlot(s);if(tool!=='add'&&!doc.blocked) selectTool('paint');}
-  function exportModel(){
-    const masks=report.masks.map(({projected,target,...metrics},i)=>({view:views[i].view,...metrics}));
-    const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots)}));
-    save('Kestrel.json',JSON.stringify({version:1,name:'Kestrel',size,palette,names,refs,cells,
-      edits:[...doc.edits.values()],metrics:{masks,volume:report.volume}},null,0)+'\n');
-  }
-  useEffect(()=>{
-    function keyboard(e) {
-      if (modal || e.target.closest('input,select,textarea')) return;
-      if (e.key==='Escape') {expand(false);selectTool('orbit');return;}
-      if (e.metaKey || e.ctrlKey) {
-        if (['z','y'].includes(e.key.toLowerCase())) {
-          e.preventDefault();historyStep(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo');
-        }
-        return;
-      }
-      if(!doc.blocked && /^[1-4]$/.test(e.key)) selectTool(tools[+e.key-1][0]);
-      if(e.key==='?') show('help');
-    }
-    window.addEventListener('keydown',keyboard);
-    return ()=>window.removeEventListener('keydown',keyboard);
-  },[modal,doc.blocked]);
-  return <main className={expanded?'full':''} aria-busy={busy}>
-    <header className="topbar">
-      <div className="brand"><Logo/>SpriteJank</div>
-      <div className="crumb"><Box/>Kestrel <ChevronRight/><span>Reconstruction</span></div>
-      <nav>
-        <IconButton icon={Undo2} label="Undo" disabled={!stack.past.length||busy} onClick={()=>historyStep('undo')}/>
-        <IconButton icon={Redo2} label="Redo" disabled={!stack.future.length||busy} onClick={()=>historyStep('redo')}/>
-        <span className="sep"/>
-        <IconButton icon={CircleHelp} label="Help" onClick={()=>show('help')}/>
-        <button className="primary" onClick={exportModel} disabled={doc.blocked||busy} title="Export JSON snapshot"><Download/>Export<span> JSON</span></button>
-      </nav>
-    </header>
-    <aside className="refs">
-      <div className="heading"><h2><Layers/>References</h2>
-        <IconButton icon={Upload} label="Import PNG" onClick={()=>show('import')}/></div>
+  return <>
       <div className="previews">
         {doc.refs.map((ref,i)=>{
           const view=views[i], measure=report.masks[i];
@@ -346,12 +286,95 @@ function Studio({initial,pristine,solve}) {
         {shifted?<RotateCcw/>:<FlaskConical/>}{shifted?'Restore clean example':'Try shifted side'}</button>
       {!shifted && (doc.refs.some(r=>r.custom||r.modified||r.x||r.y||!r.enabled)||doc.edits.size>0) &&
         <button className="reset" onClick={()=>loadExample(false)}>Reset example</button>}
+  </>;
+}
+
+function Studio({initial,pristine,solve,Workspace}) {
+  const [stack,dispatch]=useReducer(history,{past:[],present:initial,future:[]});
+  const doc=stack.present;
+  const [active,pick]=useState(0), [slot,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
+  const [expanded,expand]=useState(false), [modal,show]=useState(null), [error,setError]=useState('');
+  const [busy,setBusy]=useState(false), busyRef=useRef(false);
+  const cells=useMemo(()=>materialize(doc),[doc]);
+  const truthCells=useMemo(readTruth,[]);
+  const report=useMemo(()=>measurements(cells,doc.refs,truthCells),[cells,doc.refs,truthCells]);
+  const source=doc.refs[active];
+  const [maskIndex,setMaskIndex]=useState(0);
+  const openMask=(index=active)=>{setMaskIndex(index);show('mask');};
+  const dismiss=()=>show(null);
+  function historyStep(dir){if(!busyRef.current){dispatch(dir);setError('');}}
+  async function build(refs,reset=false,label) {
+    if(busyRef.current) return;
+    busyRef.current=true;setBusy(true);setError('');
+    try {
+      const next=await rebuild(doc,refs,solve,reset);
+      dispatch({...next,label:label || (refs.some(r=>r.shifted)?'Load shifted example':'Restore example')});
+    }
+    catch(err){setError(err.message);}
+    finally {busyRef.current=false;setBusy(false);}
+  }
+  function update(changes,index=active){
+    const action=changes.custom?'Import':changes.slots?'Edit mask for':
+      'enabled' in changes?(changes.enabled?'Include':'Exclude'):'Align';
+    return build(doc.refs.map((r,i)=>i===index?{...r,...changes}:r),false,action+' '+views[index].label);
+  }
+  function loadExample(shift) {
+    pick(shift?1:0);selectTool('orbit');build(example(pristine,shift),true);
+  }
+  function choose(s){setSlot(s);if(tool!=='add'&&!doc.blocked) selectTool('paint');}
+  function edit(xyz,s,mode){
+    if(!busyRef.current)dispatch(d=>{
+      const next=editCell(d,xyz,s);
+      return next===d?d:{...next,label:tools.find(t=>t[0]===mode)[2]+' voxel · '+xyz.join(', ')};
+    });
+  }
+  function exportModel(){
+    const masks=report.masks.map(({projected,target,...metrics},i)=>({view:views[i].view,...metrics}));
+    const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots)}));
+    save('Kestrel.json',JSON.stringify({version:1,name:'Kestrel',size,palette,names,refs,cells,
+      edits:[...doc.edits.values()],metrics:{masks,volume:report.volume}},null,0)+'\n');
+  }
+  useEffect(()=>{
+    if (Workspace) return;
+    function keyboard(e) {
+      if (modal || e.target.closest('input,select,textarea')) return;
+      if (e.key==='Escape') {expand(false);selectTool('orbit');return;}
+      if (e.metaKey || e.ctrlKey) {
+        if (['z','y'].includes(e.key.toLowerCase())) {
+          e.preventDefault();historyStep(e.shiftKey||e.key.toLowerCase()==='y'?'redo':'undo');
+        }
+        return;
+      }
+      if(!doc.blocked && /^[1-4]$/.test(e.key)) selectTool(tools[+e.key-1][0]);
+      if(e.key==='?') show('help');
+    }
+    window.addEventListener('keydown',keyboard);
+    return ()=>window.removeEventListener('keydown',keyboard);
+  },[modal,doc.blocked]);
+  return <>
+    {Workspace ? <Workspace {...{stack,doc,cells,report,busy,active,pick,update,loadExample,slot,setSlot,
+      edit,historyStep,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
+    <header className="topbar">
+      <div className="brand"><Logo/>SpriteJank</div>
+      <div className="crumb"><Box/>Kestrel <ChevronRight/><span>Reconstruction</span></div>
+      <nav>
+        <IconButton icon={Undo2} label="Undo" disabled={!stack.past.length||busy} onClick={()=>historyStep('undo')}/>
+        <IconButton icon={Redo2} label="Redo" disabled={!stack.future.length||busy} onClick={()=>historyStep('redo')}/>
+        <span className="sep"/>
+        <IconButton icon={CircleHelp} label="Help" onClick={()=>show('help')}/>
+        <button className="primary" onClick={exportModel} disabled={doc.blocked||busy} title="Export JSON snapshot"><Download/>Export<span> JSON</span></button>
+      </nav>
+    </header>
+    <aside className="refs">
+      <div className="heading"><h2><Layers/>References</h2>
+        <IconButton icon={Upload} label="Import PNG" onClick={()=>show('import')}/></div>
+      <ReferenceList {...{doc,active,report,pick,update,loadExample,busy}}/>
     </aside>
-    <Scene cells={cells} edit={(xyz,s)=>{if(!busyRef.current)dispatch(d=>editCell(d,xyz,s));}}
+    <Scene cells={cells} edit={(xyz,s)=>edit(xyz,s,tool)}
       tool={doc.blocked?'orbit':tool} selectTool={selectTool} slot={slot} choose={choose} expanded={expanded}
       toggleFull={()=>expand(!expanded)} blocked={doc.blocked}/>
     <aside className="inspector">
-      <Inspect report={report} source={source} active={active} update={update} show={show} blocked={doc.blocked}/>
+      <Inspect report={report} source={source} active={active} update={update} show={name=>name==='mask'?openMask():show(name)} blocked={doc.blocked}/>
     </aside>
     <footer className="status">
       <span className={doc.blocked?'problem':''}><i/>{busy?'Rebuilding…':doc.blocked?'Check alignment':'WASM ready'}</span>
@@ -359,20 +382,25 @@ function Studio({initial,pristine,solve}) {
       <span className="edits">{doc.edits.size} edited</span>
       <button onClick={()=>save('NOTICES.txt',notices,'text/plain')}>Notices</button>
     </footer>
+    </main>}
     {error&&<div role="alert" className="toast">{error}<IconButton icon={X} label="Dismiss" onClick={()=>setError('')}/></div>}
     {modal==='help'&&<Help dismiss={dismiss}/>}
     {modal==='import'&&<Importer initial={active} dismiss={dismiss} apply={(i,r)=>{dismiss();pick(i);update({...r,shifted:false,modified:false},i);}}/>}
-    {modal==='mask'&&<MaskEditor source={source} view={views[active]} slot={slot} dismiss={dismiss}
-      apply={slots=>{dismiss();update({slots,modified:true,enabled:true});}}/>}
-  </main>;
+    {modal==='mask'&&<MaskEditor source={doc.refs[maskIndex]} view={views[maskIndex]} slot={slot} dismiss={dismiss}
+      apply={slots=>{dismiss();update({slots,modified:true,enabled:true},maskIndex);}}/>}
+  </>;
 }
 
-const root=createRoot(document.getElementById('root'));
-async function launch(){
-  const engine=startEngine();
-  const [pristine]=await Promise.all([decodeExamples(),engine.ready]);
-  const initial=await rebuild(null,example(pristine),engine.solve);
-  root.render(<Studio initial={initial} pristine={pristine} solve={engine.solve}/>);
+export {Logo, IconButton, Dialog, Palette, Inspect, tools, toolHelp, save};
+
+export function launch(Workspace){
+  const root=createRoot(document.getElementById('root'));
+  root.render(<div className="loading"><Logo/>Reconstructing Kestrel…</div>);
+  async function start(){
+    const engine=startEngine();
+    const [pristine]=await Promise.all([decodeExamples(),engine.ready]);
+    const initial=await rebuild(null,example(pristine),engine.solve);
+    root.render(<Studio initial={initial} pristine={pristine} solve={engine.solve} Workspace={Workspace}/>);
+  }
+  start().catch(err=>root.render(<div className="loading" role="alert">Could not start Kestrel. {err.message}</div>));
 }
-root.render(<div className="loading"><Logo/>Reconstructing Kestrel…</div>);
-launch().catch(err=>root.render(<div className="loading" role="alert">Could not start Kestrel. {err.message}</div>));

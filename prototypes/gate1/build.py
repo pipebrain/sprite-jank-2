@@ -1,4 +1,5 @@
-"""Build the static and offline Kestrel editors from the verified Froxel spike."""
+"""Build the static and offline Kestrel or Workspace editor from the verified Froxel spike."""
+import argparse
 import base64
 from hashlib import sha256
 import json
@@ -12,6 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SPIKE = HERE.parent / "froxel-wasm"
+WORKSPACE = HERE.parent / "workspace"
 MODULES = Path(os.environ.get("WEB_MODULES", ROOT / "web/node_modules")).resolve()
 # The spike records the WASM digest and the worker filename. Pin the worker bytes too.
 WORKER_HASH = "7196be83286a81b751c5fe8735d82b0a33a9c90bb8bf2b0cf366c67e29d7aa70"
@@ -28,8 +30,9 @@ def runtime():
     return worker, wasm
 
 
-def notices():
-    parts = ["SpriteJank • Kestrel", (SPIKE / "dist/NOTICES.txt").read_text()]
+def notices(workspace=False):
+    editor = "Workspace" if workspace else "Kestrel"
+    parts = [f"SpriteJank • {editor}", (SPIKE / "dist/NOTICES.txt").read_text()]
     locked = json.loads((ROOT / "web/package-lock.json").read_text())["packages"]
     for name in ("react", "react-dom", "scheduler", "lucide-react", "vite"):
         package = MODULES / name
@@ -38,6 +41,13 @@ def notices():
             raise ValueError("Version mismatch for " + name)
         if name != "vite":
             parts.extend([f"{name} {version}", (package / "LICENSE").read_text()])
+    if workspace:
+        # Neither npm package ships a LICENSE. Both share one upstream commit.
+        for name in ("dockview", "dockview-core"):
+            version = json.loads((MODULES / name / "package.json").read_text())["version"]
+            if version != locked["node_modules/" + name]["version"] or version != "4.13.1":
+                raise ValueError(f"Check the workspace license notice and lockfile for {name} {version}")
+        parts.append((WORKSPACE / "notices/Dockview.txt").read_text())
     return "\n\n".join(parts)
 
 
@@ -72,13 +82,25 @@ def inline_page(folder):
     return html
 
 
-def build(stage):
+def build(stage, workspace=False):
     # Keep Vite, generated modules, and dependency links on a native filesystem.
     for path in HERE.iterdir():
         if path.name.startswith(".") or not path.is_file():
             continue
         if path.suffix in (".js", ".mjs", ".jsx", ".css") or path.name in ("index.html", "package.json"):
             shutil.copyfile(path, stage / path.name)
+    if workspace:
+        for path in WORKSPACE.iterdir():
+            if not path.name.startswith(".") and path.is_file() and path.suffix in (".js", ".jsx", ".css"):
+                shutil.copyfile(path, stage / path.name)
+        index = stage / "index.html"
+        html = index.read_text()
+        for original, replacement in (('src="./kestrel.jsx"', 'src="./workspace.jsx"'),
+                                      ("Kestrel · SpriteJank", "SpriteJank · Workspace")):
+            if html.count(original) != 1:
+                raise ValueError("Expected one occurrence in Gate 1 index.html of " + original)
+            html = html.replace(original, replacement)
+        index.write_text(html)
     (stage / "node_modules").symlink_to(MODULES, target_is_directory=True)
     (stage / "vite.config.mjs").write_text("""export default {
       esbuild: { jsx: 'automatic' },
@@ -88,7 +110,7 @@ def build(stage):
     worker, wasm = runtime()
     subprocess.run(["node", "generate.mjs"], cwd=stage, check=True)
     data = json.loads((stage / "fixture-data.json").read_text())
-    data["notices"] = notices()
+    data["notices"] = notices(workspace)
     shared = "".join(f"export const {key} = {json.dumps(data[key])};\n"
                      for key in ("references", "truth", "palette", "names", "notices"))
 
@@ -118,10 +140,13 @@ def build(stage):
     bundle(portable, f'const url = URL.createObjectURL(new Blob([{json.dumps(script)}], '
                      '{type: "text/javascript"}));\n'
                      'export function createWorker() { return new Worker(url); }\n')
-    (output / "Kestrel.html").write_text(inline_page(portable))
-    shutil.copytree(output, HERE / "dist", dirs_exist_ok=True)
+    (output / ("Workspace.html" if workspace else "Kestrel.html")).write_text(inline_page(portable))
+    shutil.copytree(output, (WORKSPACE if workspace else HERE) / "dist", dirs_exist_ok=True)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", action="store_true", help="Build the tiled editor in ../workspace/dist")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="spritejank-gate1-") as temp:
-        build(Path(temp))
+        build(Path(temp), workspace=args.workspace)

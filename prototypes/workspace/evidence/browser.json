@@ -1,0 +1,37 @@
+{
+  "chromium": "141.0.7390.37",
+  "runs": [
+    {
+      "mode": "standalone",
+      "requests": [],
+      "voxels": 8321,
+      "painted": [
+        15,
+        3,
+        22,
+        10
+      ],
+      "cameraAfterReload": "Side, 85%, grid off",
+      "errors": []
+    },
+    {
+      "mode": "static",
+      "requests": [
+        "index.html",
+        "assets/index-BHBrACKB.js",
+        "assets/index-B8v5HHYX.css",
+        "assets/worker-BzDkHSfj.js",
+        "assets/carve_bg-DF_Sj0SY.wasm"
+      ],
+      "voxels": 8321,
+      "painted": [
+        15,
+        3,
+        22,
+        10
+      ],
+      "cameraAfterReload": "Side, 85%, grid off",
+      "errors": []
+    }
+  ]
+}

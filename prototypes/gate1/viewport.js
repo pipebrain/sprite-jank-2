@@ -7,7 +7,14 @@ const volume = stride[2] * (sz + 2);
 const address = ([x, y, z]) => x + 1 + (y + 1) * stride[1] + (z + 1) * stride[2];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const rad = Math.PI / 180;
-const home = {yaw: 27 * rad, pitch: 16 * rad, scale: 1};
+// Match the reference rays in model.js. Side looks from +X and Top has +Y up.
+const angles = {
+  Orbit: {yaw: 27 * rad, pitch: 16 * rad},
+  Front: {yaw: 0, pitch: 0},
+  Side: {yaw: Math.PI/2, pitch: 0},
+  Top: {yaw: 0, pitch: Math.PI/2},
+};
+const home = {...angles.Orbit, view: 'Orbit', scale: 1};
 
 // Lighting is confined to the preview. Palette slots in the document stay exact.
 const light = [
@@ -48,22 +55,32 @@ function surface(cells, palette) {
   return {slots, points, colors, visible};
 }
 
-function projection(w, h, ratio, {yaw, pitch, scale}) {
+function projection(w, h, ratio, {yaw, pitch, scale}, compact) {
   const s = Math.sin(yaw), c = Math.cos(yaw);
   const t = Math.sin(pitch), u = Math.cos(pitch);
-  // Use a fixed framing box so edits never shift the camera. Reserve space
-  // for the control strips on short screens and the full footprint at high pitch.
-  const span = sx * Math.abs(c) + sy * Math.abs(s);
-  const depth = sy * Math.abs(c) + sx * Math.abs(s);
-  const controls = w < 500 * ratio ? 157 : 179;
-  const margin = clamp(.28 * h, controls * ratio, 204 * ratio);
-  const available = clamp(h - margin, .56 * h, .755 * h);
-  const unit = scale * Math.min(.87 * w / span,
-    available / (45 * u + 15 * Math.abs(t)), .94 * h / (53 * u + depth * Math.abs(t)));
+  // Use a fixed framing box so edits never shift the camera.
+  let unit, floor;
+  if (compact) {
+    // The dock holds its own controls. Fit Kestrel's 30 × 16 × 45 silhouette
+    // and allow for the boots projecting towards us as the camera tilts.
+    const width = 30 * Math.abs(c) + 16 * Math.abs(s);
+    const depth = 16 * Math.abs(c) + 30 * Math.abs(s);
+    unit = scale * Math.min(.92 * w / width, .87 * h / (45 * u + 16 * Math.abs(t)),
+      .96 * h / (45 * u + depth * Math.abs(t)));
+    floor = .5 * h + (22.5 - 3*t) * unit * u;
+  } else {
+    // Reserve room for overlay controls and the full footprint at high pitch.
+    const span = sx * Math.abs(c) + sy * Math.abs(s);
+    const depth = sy * Math.abs(c) + sx * Math.abs(s);
+    const controls = w < 500 * ratio ? 157 : 179;
+    const margin = clamp(.28 * h, controls * ratio, 204 * ratio);
+    const available = clamp(h - margin, .56 * h, .755 * h);
+    unit = scale * Math.min(.87 * w / span,
+      available / (45 * u + 15 * Math.abs(t)), .94 * h / (53 * u + depth * Math.abs(t)));
+    // Centre around Z=21.6 and move up slightly to accommodate the lower palette.
+    floor = .5 * h - clamp(.017 * h, 11 * ratio, 14 * ratio) + 21.6 * unit * u;
+  }
   const axes = [[unit*c, unit*t*s], [unit*s, -unit*t*c], [0, -unit*u]];
-  // The boots extend farther toward the viewer than the antenna. Centre
-  // around Z=21.6 and move up slightly to accommodate the lower palette.
-  const floor = .5 * h - clamp(.017 * h, 11 * ratio, 14 * ratio) + 21.6 * unit * u;
   const facing = [s*u, -c*u, t];
   const project = (x, y, z) => [
     .5*w + unit * (c*(x-sx/2) + s*(y-sy/2)),
@@ -211,14 +228,14 @@ function highlight(ctx, view, hit, color, tool, ratio) {
   ctx.restore();
 }
 
-export function createViewport(canvas, onEdit, onHover) {
+export function createViewport(canvas, onEdit, onHover, {camera: initial, onCamera, compact = false} = {}) {
   const ctx = canvas.getContext('2d');
   const scene = document.createElement('canvas'), back = scene.getContext('2d');
   const {cursor, touchAction} = canvas.style;
   const controller = new AbortController();
-  const camera = {...home};
+  const camera = {...home, grid:true};
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag;
-  let frame = 0, dirty = true, grid = true, tool = 'orbit', slot = 1, previous = 0;
+  let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
   canvas.style.touchAction = 'none';
 
   function rebuild() {
@@ -234,11 +251,11 @@ export function createViewport(canvas, onEdit, onHover) {
       pixels = new Uint32Array(image.data.buffer);
       ids = new Uint32Array(w*h);
     }
-    view = projection(w,h,ratio,camera);
+    view = projection(w,h,ratio,camera,compact);
     renderModel(view,model,pixels,ids);
     back.putImageData(image,0,0);
     back.globalCompositeOperation = 'destination-over';
-    floorPlane(back,view,shadow,grid,ratio);
+    floorPlane(back,view,shadow,camera.grid,ratio);
     dirty = false;
   }
 
@@ -278,10 +295,23 @@ export function createViewport(canvas, onEdit, onHover) {
     dirty ||= rebuildScene;
     if (!frame) frame = requestAnimationFrame(draw);
   }
-  function zoom(delta) {
-    camera.scale = clamp(camera.scale * 1.17 ** delta, .45, 3.5);
+  function getCamera() { return {...camera}; }
+  function setCamera(next, notify = true) {
+    if (!next) return;
+    const view = Object.hasOwn(angles,next.view) ? next.view : camera.view;
+    const base = view !== camera.view ? angles[view] : camera;
+    const yaw = Number.isFinite(next.yaw) ? next.yaw : base.yaw;
+    const pitch = Number.isFinite(next.pitch) ? clamp(next.pitch,-1.45,Math.PI/2) : base.pitch;
+    const scale = Number.isFinite(next.scale) ? clamp(next.scale,.45,3.5) : camera.scale;
+    const grid = typeof next.grid === 'boolean' ? next.grid : camera.grid;
+    if (camera.yaw === yaw && camera.pitch === pitch && camera.scale === scale &&
+        camera.grid === grid && camera.view === view) return;
+    Object.assign(camera,{yaw,pitch,scale,grid,view});
     request();
+    if (notify) onCamera?.(getCamera());
   }
+  setCamera(initial,false);
+  function zoom(delta) { setCamera({scale: camera.scale * 1.17 ** delta}); }
   const resize = new ResizeObserver(() => request());
   resize.observe(canvas);
   const listen = (type, fn) => canvas.addEventListener(type, fn, {signal:controller.signal, passive:false});
@@ -304,11 +334,10 @@ export function createViewport(canvas, onEdit, onHover) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.hypot(dx,dy) > 4) drag.moving = true;
       if (drag.moving) {
-        camera.yaw = drag.yaw - dx*.009;
-        camera.pitch = clamp(drag.pitch + dy*.007, -1.45, Math.PI/2);
+        setCamera({yaw: drag.yaw - dx*.009, pitch: drag.pitch + dy*.007, view:'Orbit'});
       }
     }
-    request(!!drag?.moving);
+    request(false);
   });
   listen('pointerup', e => {
     if (!drag || drag.id !== e.pointerId) return;
@@ -333,10 +362,17 @@ export function createViewport(canvas, onEdit, onHover) {
       request();
     },
     setTool(name, color) { tool = name; slot = color; request(false); },
-    reset() { Object.assign(camera,home); request(); },
+    getCamera,
+    setCamera,
+    setView(view) { if (Object.hasOwn(angles,view)) setCamera({...angles[view],view}); },
+    reset() { setCamera(home); },
     zoom,
-    turn(degrees) { camera.yaw += degrees * rad; request(); },
-    setGrid(enabled) { grid = !!enabled; request(); },
+    turn(degrees) {
+      if (degrees && Number.isFinite(degrees)) {
+        setCamera({yaw:camera.yaw + degrees * rad, pitch:camera.pitch, view:'Orbit'});
+      }
+    },
+    setGrid(enabled) { setCamera({grid:!!enabled}); },
     destroy() {
       controller.abort();
       resize.disconnect();
