@@ -20,8 +20,15 @@ function parseSpec(kind,text,target){
   const spec={kind,target};
   if(kind==='move')spec.delta=vector(values,0);
   if(kind==='scale'){
-    spec.factors=values.length===1?Array(3).fill(integers(values,1)[0]):vector(values,1);
-    check(spec.factors.every(f=>f>=1&&f<=4),'Use whole scale factors from 1 to 4.');
+    if(values[0]==='size'){
+      spec.dims=integers(values.slice(1),3);
+      check(spec.dims.every(n=>n>=1),'Enter positive voxel dimensions.');
+    }else if(values[0]==='by'){
+      spec.offset=vector(values.slice(1),0);
+    }else{
+      spec.factors=values.length===1?Array(3).fill(integers(values,1)[0]):vector(values,1);
+      check(spec.factors.every(f=>f>=1&&f<=4),'Use whole scale factors from 1 to 4.');
+    }
   }
   if(kind==='resize')spec.dims=integers(values,3);
   if(kind==='rotate'){
@@ -44,6 +51,8 @@ function parseSpec(kind,text,target){
 function formatSpec(s){
   if(s.delta)return s.delta.join(' ');
   if(s.factors)return s.factors.join(' ');
+  if(s.offset)return 'by '+s.offset.join(' ');
+  if(s.kind==='scale')return 'size '+s.dims.join(' ');
   if(s.dims)return s.dims.join(' ');
   if(s.lo)return [...s.lo,...s.hi].join(' ');
   if(s.kind==='rotate')return axes[s.axis]+' '+s.angle;
@@ -83,7 +92,7 @@ export function registerPrecision(s,edit,blocked){
   choice('select.mode','Selection mode',['single','box','cube'],m=>s.activate('select',m));
   choice('selection.operation','Selection operation',['replace','add','subtract','intersect'],v=>p.setOption('combine',v));
   choice('select.through','Select through',['on','off'],v=>p.setOption('through',v==='on'));
-  choice('transform.step','Transform step',[1,2,4,8,16],v=>p.setOption('step',v));
+  choice('transform.step','Transform step',[1,2,4,8,16,'grid'],v=>p.setOption('step',v));
   choice('transform.anchor','Transform anchor',['min','centre','max'],v=>p.setOption('anchor',v));
   choice('transform.target','Transform target',['selection','voxels'],v=>p.setOption('target',v));
   choice('transform.handle','Transform handle',['x','y','z','xy','xz','yz','x+','x-','y+','y-','z+','z-'],p.setHandle);
@@ -110,16 +119,24 @@ export function registerPrecision(s,edit,blocked){
   }
   for(const [op,args,example] of [
     ['move','x y z or axis amount','x 2'],['rotate','axis degrees','z 90'],
-    ['extrude','face signed-distance','z+ 2'],['scale','factor or x y z','2'],
+    ['extrude','face signed-distance','z+ 2'],['scale','size width height depth | by axis amount | factor | x y z','size 5 4 4'],
     ['expand','face amount','z+ 1'],['shrink','face amount','y- 1'],
     ['resize','width height depth','3 4 5'],['set','minX minY minZ maxX maxY maxZ','4 4 4 6 6 6']
   ]){
     for(const target of ['selection','voxels']){
+      if(target==='selection'&&op==='scale')continue;
       if(target==='voxels'&&['expand','shrink','resize','set'].includes(op))continue;
       const kind=['expand','shrink'].includes(op)?'face':op==='set'?'bounds':op;
       const syntax=(target==='selection'?'selection ':'')+op;
       const id=(target==='selection'?'selection.':'transform.')+op;
-      edit(id,syntax[0].toUpperCase()+syntax.slice(1),'Preview '+syntax+' before applying the change.',(_,spec)=>p.preview(spec),
+      edit(id,syntax[0].toUpperCase()+syntax.slice(1),'Preview '+syntax+' before applying the change.',(_,spec)=>{
+        // Resolve relative sizes on execution so a macro can select its source first.
+        if(spec.offset){
+          check(p.sourceDims,'Select voxels first.');
+          return p.preview({kind,target,dims:p.sourceDims.map((n,i)=>n+spec.offset[i])});
+        }
+        p.preview(spec);
+      },
         {syntax,args,example:syntax+' '+example,stage:true,disabled:blocked,parse:t=>{
           const spec=parseSpec(kind,t,target);
           if(kind==='face'){

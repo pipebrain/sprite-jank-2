@@ -93,6 +93,8 @@ async function check(browser){
   assert(await button('Apply transform').isEnabled());
   await cancel();
   await button('Scale').click();
+  assert.equal(await page.getByLabel('Transform target',{exact:true}).count(),0);
+  assert.equal(await page.getByLabel('Transform step',{exact:true}).inputValue(),'grid');
   await choose('Transform anchor','Centre');
   await enter('Uniform scale',2);
   for(const axis of 'XYZ')assert.equal(await number('Scale '+axis).inputValue(),'2');
@@ -101,6 +103,33 @@ async function check(browser){
   assert.equal(await view.getAttribute('data-transform'),'');
   assert.equal(await view.getAttribute('data-selection'),'1');
   assert.deepEqual(await snapshot(),original);
+
+  // Scale follows the snap setting separately from Cube's numeric step.
+  await button('Grid and snap').click();
+  const grid=page.getByRole('dialog',{name:'Grid and snap'});
+  await grid.getByLabel('Snap step').fill('3');
+  await grid.getByRole('button',{name:'Apply',exact:true}).click();
+  await button('Increase Size X').click();
+  assert.equal(await number('Size X').inputValue(),'4');
+  await choose('Transform step','1');
+  await button('Increase Size X').click();
+  assert.equal(await number('Size X').inputValue(),'5');
+  assert.equal(await number('Scale X').inputValue(),'');
+  // Returning a multiplier scrub to its starting point must keep the custom size.
+  const factor=page.locator('.prec-number').filter({has:number('Scale X')}).locator('.prec-drag');
+  const r=await factor.boundingBox();
+  await page.mouse.move(r.x+4,r.y+5);await page.mouse.down();
+  await page.mouse.move(r.x-6,r.y+5);
+  assert.equal(await number('Size X').inputValue(),'4');
+  await page.mouse.move(r.x+4,r.y+5);await page.mouse.up();
+  assert.equal(await number('Size X').inputValue(),'5');
+  await enter('Scale Y',2);
+  assert.equal(await number('Size X').inputValue(),'5');
+  assert.equal(await number('Size Y').inputValue(),'2');
+  await enter('Size X',3);
+  assert.equal(await number('Scale X').inputValue(),'3');
+  assert(await button('Apply transform').isDisabled(),'Unselected neighbours prevent scaling');
+  await fit();await cancel();
 
   await button('Select').click();
   await choose('Selection mode','Cube');

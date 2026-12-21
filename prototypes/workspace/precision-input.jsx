@@ -39,9 +39,10 @@ function adjust(s,p,view,dir,accelerate){
       return p.preview({kind:'rotate',axis:i,angle:angle>180?angle-360:angle< -180?angle+360:angle});
     }
     case 'scale':{
-      const factors=[...(spec?.factors??[1,1,1])];
-      factors[i]=Math.max(1,Math.min(4,factors[i]+n));
-      return p.preview({kind:'scale',factors});
+      if(!p.scaleDims)return;
+      const dims=p.scaleDims.slice();
+      dims[i]=Math.max(1,dims[i]+n*step);
+      return p.preview({kind:'scale',dims});
     }
     case 'extrude':
       return p.preview({kind:'extrude',axis:i,sign:side,amount:(spec?.axis===i&&spec.sign===side?spec.amount:0)+n*step});
@@ -77,20 +78,22 @@ function entryFields(s,p){
     const label=kind[0].toUpperCase()+kind.slice(1)+' '+h.toUpperCase();
     if(kind==='rotate')return {label:label+' (°)',value:spec?.angle??0,stage:angle=>({kind,axis,angle})};
     if(kind==='extrude')return {label,value:spec?.amount??0,stage:amount=>({kind,axis,sign,amount})};
-    const key=kind==='move'?'delta':'factors';
-    const values=spec?.[key]??Array(3).fill(kind==='scale'?1:0);
-    return {label,value:values[axis],stage:n=>({kind,[key]:values.map((v,i)=>i===axis?n:v)})};
+    const scale=kind==='scale';
+    const values=scale?p.scaleDims:spec?.delta??[0,0,0];
+    return {label:scale?'Size '+h.toUpperCase()+' (voxels)':label,value:values[axis],
+      stage:n=>({kind,[scale?'dims':'delta']:values.map((v,i)=>i===axis?n:v)})};
   });
 }
 
 export function usePrecisionInput(s,p,run,view,pad,setPad){
-  const fields=pad?entryFields(s,p):[];
+  const canEnter=p.kind!=='scale'||!!p.scaleDims;
+  const fields=pad&&canEnter?entryFields(s,p):[];
   const field=fields[pad?.field]??fields[0];
   const cube=p.kind==='select'&&p.selectMode==='cube';
   const enabled=!!(p.kind&&p.kind!=='select'||cube&&(p.bounds||p.spec));
-  useEffect(()=>{setPad(null);},[s.documentId,p.kind,p.selectMode]);
+  useEffect(()=>{setPad(null);},[s.documentId,p.kind,p.selectMode,canEnter]);
   function open(value=''){
-    if(!enabled&&!cube)return;
+    if(!canEnter||!enabled&&!cube)return;
     const idx=cube?0:Math.max(0,p.handles.indexOf(p.handle));
     setPad({field:idx,index:14,text:value});
   }
@@ -102,7 +105,7 @@ export function usePrecisionInput(s,p,run,view,pad,setPad){
       if(!/^-?\d+$/.test(pad.text))return setPad({...pad,error:'Enter a whole number.'});
       const spec=field.stage(Number(pad.text));
       if(spec.angle%90)return setPad({...pad,error:'Enter a multiple of 90°.'});
-      if(spec.factors?.some(n=>n<1||n>4))return setPad({...pad,error:'Choose 1 to 4.'});
+      if(spec.dims?.some(n=>n<1))return setPad({...pad,error:'Enter at least one voxel.'});
       p.preview(spec);setPad(null);return;
     }
     const next={...pad,error:''};
@@ -140,7 +143,8 @@ export function usePrecisionInput(s,p,run,view,pad,setPad){
     }
     if(gesture==='Pad7'&&id==='view.zoomIn')return true;
     if(gesture==='Pad6'&&id==='view.zoomOut'&&!cube){
-      p.setTarget(p.target==='voxels'?'selection':'voxels');return true;
+      if(p.kind!=='scale')p.setTarget(p.target==='voxels'?'selection':'voxels');
+      return true;
     }
     if(!cube&&(/^\d$/.test(gesture)||gesture==='-')&&(!id||id.startsWith('tool.')||id==='view.zoomOut')){
       open(gesture);return true;

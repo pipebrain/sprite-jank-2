@@ -93,7 +93,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     setAnchor(null);
   },[]);
   const precision=usePrecision({tool:active,selectMode,doc,documentId,occupied,selectedPoints,region,cursor,pivot,
-    slice,blocked,activate,select,cancelStroke,transform,rememberSelection});
+    slice,snap:grid.snap,blocked,activate,select,cancelStroke,transform,rememberSelection});
   useEffect(()=>{
     cancelStroke();
     if(doc.label==='Clear scene'){

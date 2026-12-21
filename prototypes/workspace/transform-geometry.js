@@ -94,6 +94,8 @@ export function transformGeometry({inside,key,size}){
   function adjustBounds(bounds,spec){
     const {kind,axis,sign,amount,anchor}=spec;
     if(kind==='bounds')return checkBounds({lo:spec.lo,hi:spec.hi});
+    if(kind==='scale'&&spec.target==='selection')
+      throw Error('Scale changes voxels only. Use Cube Select to resize the selection.');
     checkBounds(bounds);
     const lo=bounds.lo.slice(),hi=bounds.hi.slice();
     if(kind==='move'){
@@ -108,7 +110,8 @@ export function transformGeometry({inside,key,size}){
       else lo[axis]-=amount;
     }else if(kind==='resize'||kind==='scale'){
       let dims=spec.dims;
-      if(kind==='scale'){
+      if(kind==='scale'&&spec.factors!==undefined){
+        if(dims!==undefined)throw Error('Choose scale dimensions or factors.');
         if(!vector(spec.factors)||spec.factors.some(n=>n<1))throw Error('Use positive whole scale factors.');
         dims=dimensions(bounds).map((n,i)=>n*spec.factors[i]);
       }
@@ -189,20 +192,25 @@ export function transformGeometry({inside,key,size}){
     if(kind==='extrude'||kind==='face')return extrude(spec,selectedPoints,pointsBounds,occupied,slice);
     if(kind!=='move'&&kind!=='scale')throw Error('Choose Move, Rotate, Extrude or Scale for voxels.');
     const next=checkBounds(adjustBounds(pointsBounds,spec),slice);
-    const factors=kind==='scale'?spec.factors:[1,1,1];
+    // A destination centre d + 0.5 samples floor((d + 0.5) * old / new).
+    // Invert that rule once per axis to visit only selected source cells.
+    // Adjacent edges can coincide when shrinking, skipping that source.
+    const dims=dimensions(next);
+    const [xs,ys,zs]=dimensions(pointsBounds).map((n,i)=>
+      Array.from({length:n+1},(_,v)=>next.lo[i]+Math.ceil(v*dims[i]/n-0.5)));
     const changes=[],moved=[],collisions=[];
-    // Each input maps to a distinct block. Remove occupied destinations
-    // from the vacated set so overlapping moves emit only one write per key.
+    // Remove destinations from the vacated set so overlaps only write once.
     for(const p of selectedPoints){
       const slot=occupied.get(key(p));
-      const start=p.map((v,i)=>next.lo[i]+(v-pointsBounds.lo[i])*factors[i]);
-      for(let z=0;z<factors[2];z++)for(let y=0;y<factors[1];y++)for(let x=0;x<factors[0];x++){
-        const q=[start[0]+x,start[1]+y,start[2]+z],id=key(q);
+      const [u,v,w]=p.map((n,i)=>n-pointsBounds.lo[i]);
+      for(let z=zs[w];z<zs[w+1];z++)for(let y=ys[v];y<ys[v+1];y++)for(let x=xs[u];x<xs[u+1];x++){
+        const q=[x,y,z],id=key(q);
         if(!sources.delete(id)&&occupied.has(id))collisions.push(q);
         if(occupied.get(id)!==slot)changes.push([...q,slot]);
         moved.push(q);
       }
     }
+    if(!moved.length)throw blocked('This size would remove all selected voxels. Choose a larger size.',next);
     if(collisions.length)throw blocked('Transform would overwrite an unselected voxel.',next,collisions);
     for(const p of selectedPoints)if(sources.has(key(p)))changes.push([...p,0]);
     return {changes,moved,bounds:next};

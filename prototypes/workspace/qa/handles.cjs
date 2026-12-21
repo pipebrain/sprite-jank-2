@@ -123,11 +123,41 @@ async function check(browser){
   assert(pulled.edits.every(([x,y,z,colour])=>colour&&x>=2&&x<=3&&y>=4&&y<=6&&z>=8&&z<=10));
   await undo();
 
-  // Tap a scale handle on a selection with three empty cells to the right.
+  // A tap grows the three-voxel extent by one cell. Each drag starts at
+  // the current preview, even if a multiplier produced that preview.
   await command('select box 17 4 8 19 6 10','tool scale');
+  const width=page.getByRole('spinbutton',{name:'Size X',exact:true});
+  async function scaleDrag(distance,expected){
+    const [sx,sy]=await point('x','.tip');
+    await drag([sx,sy],[sx+distance*unit,sy]);
+    await shared('transform','scale');
+    assert.equal(await width.inputValue(),String(expected));
+  }
   await page.touchscreen.tap(...await point('x','.tip'));
   await shared('transform','scale');
-  assert.equal(await page.getByLabel('Scale X',{exact:true}).inputValue(),'2');
+  assert.equal(await width.inputValue(),'4');
+  await command('transform apply');
+  const grown=await snapshot();
+  assert.equal(grown.edits.length,9);
+  assert(grown.edits.every(([x,y,z,colour])=>colour&&x===20&&y>=4&&y<=6&&z>=8&&z<=10));
+  await undo();
+  await shared('selection',27);
+  await command('scale x 2');
+  await scaleDrag(-1,5);
+  await scaleDrag(-3,2);
+  await command('transform apply');
+  const shrunk=await snapshot();
+  assert.equal(shrunk.edits.length,9);
+  assert(shrunk.edits.every(([x,y,z,colour])=>!colour&&x===19&&y>=4&&y<=6&&z>=8&&z<=10));
+  await undo();
+  await shared('selection',27);
+
+  // Snap distance is relative to the starting size and can be non-binary.
+  await command('grid settings');
+  const grid=page.getByRole('dialog',{name:'Grid and snap'});
+  await grid.getByLabel('Snap step').fill('3');
+  await grid.getByRole('button',{name:'Apply'}).click();
+  await scaleDrag(2,6);
   await command('transform apply');
   const scaled=await snapshot();
   assert.equal(scaled.edits.length,27);

@@ -80,6 +80,26 @@ async function check(browser){
   await key('ArrowRight');assert.equal(await data('transform'),'rotate');
   await key('Escape');await key('Escape');
   assert.equal(await data('selection'),'0');
+  // Scale input is always an absolute number of voxels, even when the
+  // current preview came from a multiplier. Only in-plane handles cycle.
+  const extent=axis=>page.getByRole('spinbutton',{name:'Size '+axis,exact:true}).inputValue();
+  await cmd('select cube 17 4 4 3 1 1');await focus();await key('Shift+s');
+  await key('ArrowRight');assert.equal(await extent('X'),'4');
+  await key('ArrowLeft');await key('ArrowLeft');assert.equal(await extent('X'),'2');
+  await cmd('scale x 2');await focus();await key('ArrowLeft');assert.equal(await extent('X'),'5');
+  await key('0');await key('Enter');assert.match(await pad.innerText(),/at least one/);
+  await key('Backspace');await key('4');await key('Enter');assert.equal(await extent('X'),'4');
+  await key('Enter');
+  const last=original.find(c=>c.slice(0,3).join()==='19,4,4');
+  assert.deepEqual(await snapshot(),[...original,[20,4,4,last[3]]].sort());
+  await button('Undo').click();
+  await cmd('slice x 4');await cmd('select cube 4 4 4 1 3 1');await cmd('tool scale');await focus();
+  assert.equal(await data('handle-focus'),'y');
+  await key('Tab');assert.equal(await data('handle-focus'),'z');
+  await key('Tab');assert.equal(await data('handle-focus'),'y');
+  await key('ArrowDown');assert.equal(await extent('Y'),'2');
+  assert.equal(await data('invalid'),'');
+  await key('Escape');await key('Escape');await cmd('slice off');await focus();
   await key('Control+,');
   const settings=page.getByRole('dialog',{name:'Settings'});
   await settings.getByLabel('Input profile').selectOption('Gamepad');
@@ -110,6 +130,13 @@ async function check(browser){
   await pulse(6);assert.equal(await data('transform-target'),'selection');
   await pulse(13);await pulse(0);
   assert.deepEqual(await snapshot(),original);
+  await cmd('select cube 17 4 4 3 1 1');await cmd('tool scale');await focus();
+  await pulse(15);assert.equal(await extent('X'),'4');
+  await pulse(6);assert.equal(await data('transform-target'),'voxels');
+  assert.equal(await extent('X'),'4');
+  await pulse(14);await pulse(14);assert.equal(await extent('X'),'2');
+  await pulse(0);assert.equal(await data('selection'),'2');
+  await button('Undo').click();assert.deepEqual(await snapshot(),original);
   assert.deepEqual(errors,[]);
 }
 (async()=>{

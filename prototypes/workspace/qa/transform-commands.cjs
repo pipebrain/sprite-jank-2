@@ -153,6 +153,35 @@ async function check(browser){
   await expectCells(scaled);
   await undo();
 
+  // Scale works on material only. The midpoint of the two-colour source
+  // resolves to the higher X cell for both the 3-wide and 1-wide result.
+  await start();
+  const pair='select cube 2 2 2 2 1 1';
+  await command(pair,'scale by x 1','transform preview');
+  await notice(/Scale to 3 × 1 × 1/);
+  await shared('transformTarget','voxels');
+  await shared('transform','scale');
+  await expectCells(base);
+  await page.keyboard.press('/');
+  await input().fill('transform target selection');await input().press('Enter');
+  await page.locator('.completions').getByRole('alert').filter({hasText:/Cube Select/}).waitFor();
+  await input().press('Escape');
+  await shared('transformTarget','voxels');
+  await page.keyboard.press('/');
+  await input().fill('selection scale 2');
+  await page.locator('.completions').getByRole('alert').filter({hasText:/No matching command/}).waitFor();
+  await input().press('Escape');
+  await command('transform apply');
+  await expectCells([...base,[4,2,2,4]]);
+  await undo();
+  await command('scale size 1 1 1','transform apply');
+  await expectCells([[2,2,2,4],c,d,e,f]);
+  await undo();
+  await reject('scale by x 2',/unselected voxel/);
+  await command('selection resize 1 1 1','transform apply');
+  await shared('selection',1);
+  await expectCells(base);
+
   // History records the equivalent world-space vector for an axis move.
   await start();
   await command(first,'move x 2','transform apply');

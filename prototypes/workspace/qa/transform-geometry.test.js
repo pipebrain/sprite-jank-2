@@ -71,6 +71,7 @@ test('collision errors identify blocked destinations and leave the source unchan
   for(const spec of [
     {kind:'move',delta:[2,0,0]},
     {kind:'scale',factors:[2,1,1]},
+    {kind:'scale',dims:[4,1,1]},
     {kind:'extrude',axis:0,sign:1,amount:2}
   ]){
     assert.throws(()=>planTransform(spec,source),err=>{
@@ -91,12 +92,51 @@ test('integer enlargement copies each colour into its block, including gaps betw
   const plan=planTransform({kind:'scale',factors:[2,2,1]},state(base,[left,right]));
   assert.deepEqual(plan.bounds,{lo:[3,2,3],hi:[8,3,3]});
   assert.equal(plan.moved.length,8);
+  assert.deepEqual(planTransform({kind:'scale',dims:[6,2,1]},state(base,[left,right])),plan);
   const blocks=[gap];
   for(const y of [2,3])for(const x of [3,4,7,8])blocks.push([x,y,3,x<7?7:2]);
   assert.deepEqual(sorted(apply(base,plan)),sorted(blocks));
   const uniform=planTransform({kind:'scale',factors:[2,2,2],anchor:'max'},state([a]));
   assert.deepEqual(uniform.bounds,{lo:[1,2,3],hi:point(a)});
   assert.equal(uniform.moved.length,8);
+});
+
+test('one-voxel changes resample colours and gaps without moving unselected material',()=>{
+  const gap=[4,3,4,2],base=[a,b,gap,c];
+  const grow=planTransform({kind:'scale',dims:[5,1,1]},state(base,[a,b,c],{slice}));
+  assert.deepEqual(grow.moved,[point(a),point(b),[6,3,4]]);
+  assert.deepEqual(sorted(apply(base,grow)),sorted([a,b,gap,[6,3,4,3]]));
+  const shrink=planTransform({kind:'scale',dims:[3,1,1],anchor:'max'},state(base));
+  assert.deepEqual(shrink.bounds,{lo:point(b),hi:point(c)});
+  assert.deepEqual(sorted(apply(base,shrink)),sorted([[3,3,4,7],gap,c]));
+  const doc={base,edits:new Map()};
+  const result=history({past:[],present:doc,future:[]},editPatch(doc,shrink.changes));
+  assert.equal(history(result,'undo').present,doc);
+});
+
+test('mixed-axis scale samples the nearest voxel centre and preserves the centre anchor',()=>{
+  const base=[];
+  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<3;x++)
+    base.push([4+x,3+y,3+z,1+x+3*y+6*z]);
+  const result=planTransform({kind:'scale',dims:[2,3,1],anchor:'centre'},state(base));
+  assert.deepEqual(result.bounds,{lo:[5,2,3],hi:[6,4,3]});
+  assert.equal(result.moved.length,6);
+  assert.deepEqual(sorted(apply(base,result)),sorted([
+    [5,2,3,7],[6,2,3,9],[5,3,3,10],[6,3,3,12],[5,4,3,10],[6,4,3,12]
+  ]));
+});
+
+test('scale cannot empty a sparse selection or resize a selection boundary',()=>{
+  const source=state([a,c]);
+  assert.throws(()=>planTransform({kind:'scale',dims:[1,1,1]},source),/remove all selected voxels/);
+  const bounds=boundsOf(source.selectedPoints);
+  for(const fields of [{dims:[5,1,1]},{factors:[2,1,1]}]){
+    const spec={kind:'scale',target:'selection',...fields};
+    assert.throws(()=>adjustBounds(bounds,spec),/Cube Select/);
+    assert.throws(()=>planTransform(spec,source),/Cube Select/);
+  }
+  assert.deepEqual(planTransform({kind:'resize',dims:[5,1,1]},source).bounds.hi,[6,3,4]);
+  assert.deepEqual(source,state([a,c]));
 });
 
 test('positive pull duplicates the exposed colour per column, push removes only selected layers',()=>{
@@ -161,7 +201,7 @@ test('planes forbid accidental depth changes, including explicit bounds and whol
   const source=state(cells,[a,b],{slice});
   for(const spec of [
     {kind:'move',delta:[0,0,1]}, {kind:'move',target:'selection',delta:[0,0,1]},
-    {kind:'scale',factors:[1,1,2]}, {kind:'extrude',axis:2,sign:-1,amount:1},
+    {kind:'scale',factors:[1,1,2]}, {kind:'scale',dims:[2,1,2]}, {kind:'extrude',axis:2,sign:-1,amount:1},
     {kind:'bounds',lo:[2,2,2],hi:[3,4,4]}, {kind:'rotate',axis:1,angle:90}
   ])assert.throws(()=>planTransform(spec,source),/slice/);
   assert.throws(()=>planTransform({kind:'rotate',axis:0,angle:90},state(cells,[],{slice})),/slice/);
@@ -172,6 +212,8 @@ test('invalid and oversized requests are rejected before allocating scaled outpu
     {kind:'move',delta:[0,1.5,0]}, {kind:'move',delta:[1,0]},
     {kind:'resize',dims:[0,4,4]}, {kind:'resize',dims:[4,4,4],anchor:'unknown'},
     {kind:'scale',factors:[1,1.1,1]}, {kind:'scale',factors:[1,10000000,1]},
+    {kind:'scale',dims:[0,1,1]}, {kind:'scale',dims:[1.5,2,1]}, {kind:'scale',dims:[10000000,1,1]},
+    {kind:'scale',dims:[3,1,1],factors:[2,1,1]}, {kind:'scale'},
     {kind:'extrude',axis:0,sign:1,amount:12}, {kind:'extrude',axis:-1,sign:1,amount:1},
     {kind:'face',axis:2,sign:-1,amount:-1}, {kind:'face',axis:2,sign:0,amount:1},
     {kind:'rotate',axis:3,angle:90}, {kind:'rotate',axis:0,angle:45}
@@ -181,6 +223,7 @@ test('invalid and oversized requests are rejected before allocating scaled outpu
 test('identity previews do not create document edits',()=>{
   for(const spec of [
     {kind:'move',delta:[0,0,0]}, {kind:'scale',factors:[1,1,1]},
+    {kind:'scale',dims:[4,2,2]},
     {kind:'extrude',axis:0,sign:1,amount:0}, {kind:'rotate',axis:1,angle:0}
   ]){
     const result=planTransform(spec,state(cells));

@@ -55,7 +55,7 @@ export function GridSettings({session,dismiss}){
         <label>Snap step
           <input type="number" min="1" step="1" required value={snap} onChange={e=>setSnap(e.target.value)}/>
         </label>
-        <p>Set the pointer step in voxels for empty space. Keyboard nudges always move one voxel.</p>
+        <p>Sets the pointer step in empty space and the default Scale step. Keyboard nudges of the ghost stay at one voxel.</p>
         {!valid&&<p role="alert">Use whole numbers greater than zero.</p>}
       </div>
       <footer>

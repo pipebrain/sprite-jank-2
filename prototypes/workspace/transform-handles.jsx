@@ -51,10 +51,9 @@ function draft(start,event,tap){
     return {kind,delta};
   }
   if(kind==='scale'){
-    const factors=base?.factors?.slice()??[1,1,1];
-    const extent=bounds.hi[axis]-bounds.lo[axis]+1;
-    factors[axis]=Math.max(1,Math.min(4,factors[axis]+(tap?1:snap(along/extent,1))));
-    return {kind,factors};
+    const dims=start.scaleDims.slice();
+    dims[axis]=Math.max(1,dims[axis]+(tap?step:snap(along,step)));
+    return {kind,dims};
   }
   const sign=handle[1]==='+'?1:-1;
   const change=tap?step:snap(along*sign,step);
@@ -180,7 +179,8 @@ export function TransformHandles({session,renderer,id}){
       const rect=event.target.closest('svg').getBoundingClientRect();
       const offset=sum([event.clientX-rect.left,event.clientY-rect.top],mul(origin(p,view),-1));
       const bounds=kind==='select'?p.nextBounds??p.bounds:p.bounds;
-      start.current={x:event.clientX,y:event.clientY,view,kind,handle,bounds,offset,step:p.step,base:p.spec};
+      start.current={x:event.clientX,y:event.clientY,view,kind,handle,bounds,offset,
+        step:p.step,base:p.spec,scaleDims:p.scaleDims};
       p.setHandle(handle);
       return;
     }

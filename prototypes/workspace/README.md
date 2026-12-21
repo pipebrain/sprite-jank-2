@@ -28,7 +28,7 @@ The default file shortcuts are **Ctrl/Cmd + N**, **Ctrl/Cmd + O**, **Ctrl/Cmd + 
 
 Force XY, XZ or YZ to work on the same plane from different angles. An edge-on plane has no unambiguous pick. Rotate the camera or choose Auto. Off requires an existing surface. An active slice takes priority. Use `view right` for +X. The legacy `view side` command remains valid.
 
-Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole number of voxels. Every eighth interval is heavier. **Snap step** separately sets the pointer increment in empty space. One keeps every voxel reachable. Surface picking and keyboard nudges keep single-voxel precision.
+Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole number of voxels. Every eighth interval is heavier. **Snap step** sets the pointer increment in empty space and the default step for Scale. Surface picking and keyboard nudges of the ghost keep single-voxel precision.
 
 ## Examples and reference images
 
@@ -146,20 +146,24 @@ For a precise three-dimensional selection, draw in Front, then adjust the depth 
 
 ## Preview and apply a change
 
-The **Selection** target moves or adjusts the box and selects the occupied voxels within its new bounds. The model stays untouched. **Voxels** moves or changes the actual material. This is the default when you activate a transform tool. The selected cells travel with the edit. Choose a target before adjusting the handles.
+Move, Rotate and Extrude offer a **Selection** target that adjusts the box and selects the occupied voxels within its new bounds. The model stays untouched. The default **Voxels** target changes the actual material and the selected cells travel with the edit. Scale always edits voxels. Use **Cube Select** to resize just the selection.
 
 | Tool | Default shortcut | Controls |
 | --- | --- | --- |
 | Move | Shift+M | Drag an axis arrow or a square between two axes. Enter an XYZ offset for exact placement. |
 | Rotate | Shift+R | Drag a ring in quarter-turn increments, tap for +90°, or choose X, Y or Z and a signed angle. Positive angles follow the right-hand rule about the world axis. |
 | Extrude | Shift+E | Choose a signed face. Positive distances pull the outermost selected cell in each column outward, copying its colour. Negative distances push inward, removing selected layers only. |
-| Scale | Shift+S | Enlarge uniformly or by axis with whole factors from 1 to 4. A 2× enlargement on all axes replaces each source voxel with a 2 × 2 × 2 block of its colour. |
+| Scale | Shift+S | Drag a square handle to grow or shrink one axis, type an exact size in voxels, or use a 1–4× multiplier. |
+
+**Scaling by one voxel.** Select the model and press **Shift+S**. With **Step** set to 1, tap the X handle or press + beside **Size X** to grow a 16-voxel edge to 17. Press − to shrink it. **Grid** follows the Snap step in View → Grid and snap, which starts at 1. The same step applies to handles, size buttons, label drags and arrow or D-pad adjustments. Numeric entry and the keypad always take the exact desired size. **Anchor** fixes the minimum, centre or maximum of the original occupied bounds.
+
+**Factor ×** sets a whole multiple of the original size along one axis. **Uniform ×** changes all unlocked axes together. A dash means the current size has no matching whole multiplier or the axes differ. Each preview samples the original selection at the nearest voxel centres and keeps palette colours. Shrinking can remove thin details. Check the preview before applying. A resize that would remove every selected voxel is blocked.
 
 Click or tap handles to step, drag to adjust, or use the fields, label drags and −/+ buttons in Tool Settings. Orange shows the proposed result. A red preview or error prevents Apply if a destination would overwrite other material, cross the active slice or leave the grid. Check the change in any viewport before choosing **Apply** in Tool Settings or the selected viewport footer. A committed model change takes one Undo step. **Cancel** or Escape discards the preview while keeping the selection. Press Escape again to clear it. Camera rotation lock leaves the handles active.
 
 **Keyboard.** Focus a canvas. Arrows and Page Up/Down position the ghost before selecting the two corners with Enter. During a move they adjust the preview relative to the chosen view. Tab cycles handles. An explicitly chosen axis constrains movement and a chosen face expands or shrinks its side. Shift+arrows use four times the current step for movement. Type a number during a voxel transform or open the keypad with Shift+N. Enter accepts the number, then Enter applies the preview. The Blender profile maps G, R, E and S to Move, Rotate, Extrude and Scale. The default profile keeps R for Rectangle and G for Fill.
 
-**Gamepad.** In the Gamepad profile, press the right stick to cycle Single, Box, Cube, Move, Rotate, Extrude and Scale. Use the D-pad or left stick for movement, LB/RB for depth and A to set the corners. Before a transform, Y cycles selection operations and X toggles Select Through in Box. During a transform, Y cycles handles, LT switches Selection/Voxels, RT accelerates movement, X opens the keypad, A applies and B cancels. On the keypad use the D-pad and A to select keys, X to backspace, Y for the next field and B to close. Choose **Use** to stage the number.
+**Gamepad.** In the Gamepad profile, press the right stick to cycle Single, Box, Cube, Move, Rotate, Extrude and Scale. Use the D-pad or left stick for movement, LB/RB for depth and A to set the corners. Before a transform, Y cycles selection operations and X toggles Select Through in Box. During a transform, Y cycles handles, RT accelerates adjustments, X opens the keypad, A applies and B cancels. LT switches Selection/Voxels in Move, Rotate and Extrude. On the keypad use the D-pad and A to select keys, X to backspace, Y for the next field and B to close. Choose **Use** to stage the number.
 
 ### Command Line and macros
 
@@ -182,8 +186,10 @@ transform apply
 | `selection count`, `selection bounds`, `selection info` | Inspect the current selection. |
 | `selection move x 2`, `selection expand z+ 4`, `selection shrink y- 1` | Preview shifting a region or adjusting one face. |
 | `selection resize 4 6 8`, `selection set 4 4 4 7 9 11` | Stage new dimensions or exact inclusive bounds. |
-| `move 2 0 -4`, `rotate z 90`, `extrude z+ 3`, `scale x 2` | Stage a voxel edit. Prefix with `selection` to adjust the box instead. |
-| `transform anchor centre`, `transform step 2`, `transform handle x` | Set the anchor, step or active handle. |
+| `move 2 0 -4`, `rotate z 90`, `extrude z+ 3` | Stage a voxel edit. Prefix with `selection` to adjust the box. |
+| `scale size 17 16 16`, `scale by x -1`, `scale by 1 0 -2` | Set exact dimensions or add signed voxel counts to the original dimensions. |
+| `scale 2`, `scale x 2`, `scale 2 1 3` | Multiply the original dimensions uniformly or by axis. |
+| `transform anchor centre`, `transform step 2`, `transform handle x` | Set the anchor, step or active handle. Scale keeps its own step. Use `transform step grid` to follow the grid again. |
 | `transform preview`, `transform apply`, `transform cancel` | Inspect, commit or discard the current proposal. |
 
 Each staged command replaces the previous proposal. Include **transform apply** between successive edits in a macro. The existing `rotate cw`, `rotate ccw`, `rotate 180` and Flip shortcuts still commit immediately relative to the selected view.

@@ -21,19 +21,22 @@ function Choice({name,label,value,choices,onChange}){
 
 // All three input paths change the preview only. Keep a partial sign or
 // blank while typing, and keep a scrub relative to the original press.
-function NumberField({name,label,axis,value,onChange,step=1,min=-128,max=128,disabled=false,mixed=false}){
+function NumberField({name,label,axis,value,onChange,onRestore,step=1,min=-128,max=128,disabled=false,mixed=false}){
   const [draft,setDraft]=useState(null);
   const drag=useRef(null);
   const report=useContext(FieldError);
   const set=n=>onChange(Math.max(min,Math.min(max,n)));
-  const bump=amount=>{setDraft(null);report('');set(value+amount);};
+  // A custom voxel size can fall between two whole multipliers. Stepping
+  // the factor in either direction should reach the next whole multiplier.
+  const stepped=(base,amount)=>(amount>0?Math.floor(base):Math.ceil(base))+amount;
+  const bump=amount=>{setDraft(null);report('');set(stepped(value,amount));};
   const valid=s=>/^-?\d+$/.test(s)&&+s>=min&&+s<=max;
   return <div className="prec-number" data-axis={axis} data-disabled={disabled}>
     <span title={name+' · Drag to adjust'} className="prec-drag"
       onPointerDown={e=>{
         if(disabled||e.button!==0||!e.isPrimary)return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current={x:e.clientX,value,ticks:0};
+        drag.current={x:e.clientX,value,ticks:0,restore:onRestore??(()=>set(value))};
       }}
       onPointerMove={e=>{
         const d=drag.current;
@@ -41,15 +44,16 @@ function NumberField({name,label,axis,value,onChange,step=1,min=-128,max=128,dis
         const ticks=Math.trunc((e.clientX-d.x)/7);
         if(ticks===d.ticks)return;
         d.ticks=ticks;
-        set(d.value+ticks*step);
+        if(!ticks)return d.restore();
+        set(stepped(d.value,ticks*step));
       }}
-      onPointerCancel={()=>{if(drag.current)set(drag.current.value);}}
+      onPointerCancel={()=>drag.current?.restore()}
       onLostPointerCapture={()=>{drag.current=null;}}>{label}</span>
     <div className="prec-stepper">
       <button aria-label={'Decrease '+name} disabled={disabled||value<=min} onClick={()=>bump(-step)}><Minus/></button>
       <input role="spinbutton" inputMode="numeric" aria-label={name} disabled={disabled}
         value={draft??(mixed?'':value)} placeholder={mixed?'—':undefined} aria-valuetext={mixed?'Mixed':undefined}
-        aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-invalid={draft!==null&&!valid(draft)}
+        aria-valuemin={min} aria-valuemax={max} aria-valuenow={mixed?undefined:value} aria-invalid={draft!==null&&!valid(draft)}
         onFocus={e=>e.target.select()}
         onChange={e=>{
           const s=e.target.value;
@@ -72,9 +76,11 @@ function NumberField({name,label,axis,value,onChange,step=1,min=-128,max=128,dis
   </div>;
 }
 
-function Step({p}){
-  return <Choice name="Transform step" label="Step" value={p.step} onChange={n=>p.setStep(+n)}
-    choices={{1:'1',2:'2',4:'4',8:'8',16:'16'}}/>;
+function Step({p,snap}){
+  const choices={1:'1',2:'2',4:'4',8:'8',16:'16'};
+  if(snap)choices.grid='Grid ('+snap+')';
+  return <Choice name="Transform step" label="Step" value={snap?p.scaleStep:p.step}
+    onChange={n=>p.setStep(n==='grid'?n:+n)} choices={choices}/>;
 }
 
 function Anchor({p}){
@@ -198,18 +204,35 @@ function Extrude({p}){
   </>;
 }
 
-function Scale({p,slice}){
-  const factors=p.spec?.factors??[1,1,1];
+function Scale({session,p,slice}){
+  const {sourceDims,scaleDims}=p;
+  const factors=scaleDims.map((n,i)=>n/sourceDims[i]);
+  const whole=n=>Number.isInteger(n)&&n>=1&&n<=4;
   const uniform=factors.filter((_,i)=>i!==slice?.axis);
   const mixed=uniform.some(n=>n!==uniform[0]);
+  const restore=()=>p.spec?p.preview(p.spec):p.cancel();
+  function setFactor(axis,n){
+    const next=change(factors,axis,n);
+    if(next.every(whole))p.preview({kind:'scale',factors:next});
+    else p.preview({kind:'scale',dims:change(scaleDims,axis,sourceDims[axis]*n)});
+  }
   return <>
-    <Anchor p={p}/>
+    <div className="prec-pair prec-adjust"><Anchor p={p}/><Step p={p} snap={session.construction.snap}/></div>
+    <div className="prec-pair">
+      <div className="prec-stack">Size (voxels)
+        {axes.map((label,i)=><NumberField key={i} name={'Size '+label} label={label} axis={i}
+          value={scaleDims[i]} step={p.step} min={1} max={size[i]} disabled={slice?.axis===i}
+          onChange={n=>p.preview({kind:'scale',dims:change(scaleDims,i,n)})}/>)}
+      </div>
+      <div className="prec-stack">Factor ×
+        {axes.map((label,i)=><NumberField key={i} name={'Scale '+label} label={label} axis={i}
+          value={factors[i]} mixed={!whole(factors[i])} min={1} max={4} disabled={slice?.axis===i}
+          onRestore={restore} onChange={n=>setFactor(i,n)}/>)}
+      </div>
+    </div>
     <NumberField name="Uniform scale" label="Uniform ×" min={1} max={4}
-      value={mixed?1:uniform[0]} mixed={mixed}
+      value={mixed?1:uniform[0]} mixed={mixed||!whole(uniform[0])} onRestore={restore}
       onChange={n=>p.preview({kind:'scale',factors:factors.map((_,i)=>slice?.axis===i?1:n)})}/>
-    {axes.map((label,i)=><NumberField key={i} name={'Scale '+label} label={label+' ×'} axis={i}
-      value={factors[i]} min={1} max={4} disabled={slice?.axis===i}
-      onChange={n=>p.preview({kind:'scale',factors:change(factors,i,n)})}/>)}
   </>;
 }
 
@@ -240,12 +263,12 @@ function Settings({session}){
     <div className="precision-settings" onKeyDown={cancelField}
       onFocus={()=>{initial.current=p.spec;}} onBlur={endEdit}>
     {selecting?<Selection session={session} p={p}/>:<>
-      <label className="prec-row">Target
+      {p.kind!=='scale'&&<label className="prec-row">Target
         <select aria-label="Transform target" value={p.target} onChange={e=>p.setTarget(e.target.value)}>
           <option value="voxels">Voxels</option>
           <option value="selection">Selection</option>
         </select>
-      </label>
+      </label>}
       {available?<Tool session={session} p={p} slice={session.slice}/>:<p>Select voxels to begin.</p>}
     </>}
     {(p.spec||error)&&<div className="prec-footer">
