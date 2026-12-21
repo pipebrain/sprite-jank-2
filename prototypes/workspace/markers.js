@@ -37,7 +37,7 @@ function outline(ctx, path, color, width, ratio) {
 
 // Show a bounded selection even for a large box without drawing thousands
 // of individual hidden edges. The cell count in Settings excludes empty space.
-function selectionBox(ctx,view,ratio,points){
+function selectionBox(ctx,view,ratio,points,color=cyan){
   const lo=points[0].slice(),hi=points[0].slice();
   for(const p of points)for(let d=0;d<3;d++){
     lo[d]=Math.min(lo[d],p[d]);
@@ -53,7 +53,7 @@ function selectionBox(ctx,view,ratio,points){
     path.moveTo(...view.project(...p));
     p[d]=hi[d];path.lineTo(...view.project(...p));
   }
-  outline(ctx,path,cyan,1.25,ratio);
+  outline(ctx,path,color,1.25,ratio);
 }
 
 // A colour operation can cover a whole solid. Index its exposed faces
@@ -98,7 +98,7 @@ function brush(ctx, view, model, ids, ratio, ghost, overlap) {
   const danger = ghost.invalid || ghost.operation === 'erase';
   const color = danger ? red : ghost.tool === 'cursor' ? cyan :
     ghost.tool === 'select' ? '#ffffff' : ghost.color;
-  const edge = danger || ghost.tool === 'cursor' ? color : '#ffffff';
+  const edge = danger || ghost.tool === 'cursor' || ghost.tool==='selection' ? color : '#ffffff';
   const dash = Math.max(1.8*ratio, Math.min(4*ratio, view.unit*.45));
   const points = ghost.points?.length ? ghost.points : [ghost.point];
   const single=points.length===1;
@@ -109,11 +109,11 @@ function brush(ctx, view, model, ids, ratio, ghost, overlap) {
     if(!(mask&facing))continue;
     const hidden = obscured(view, model, ids, point, center(view, point));
     const path = single ? silhouette(view, point) : brushFaces(view, point, mask&facing);
-    ctx.fillStyle = color + (hidden ? '50' : '99');
+    ctx.fillStyle = color + (ghost.tool==='selection'?'30':hidden?'50':'99');
     ctx.fill(path);
     ctx.setLineDash(hidden || ghost.invalid ? [dash, dash*.8] : []);
     const primary = single || ghost.point.every((n,i)=>n === point[i]);
-    ctx.globalAlpha = primary ? 1 : .72;
+    ctx.globalAlpha = ghost.tool==='selection' ? .3 : primary ? 1 : .72;
     outline(ctx, path, edge, primary ? 1.55 : .95, ratio);
     ctx.globalAlpha = 1;
   }
@@ -184,8 +184,17 @@ export function drawOverlays(ctx, view, model, ids, ratio, markers) {
   }
   ctx.save();
   ctx.lineJoin = 'round';
-  if(selectedPoints?.length>1)selectionBox(ctx,view,ratio,selectedPoints);
+  if(selectedPoints?.length>1){
+    if(markers.highlightSelection)brush(ctx,view,model,ids,ratio,
+      {point:selection,points:selectedPoints,tool:'selection',color:cyan},false);
+    selectionBox(ctx,view,ratio,selectedPoints);
+  }
   else if(selection)outline(ctx,silhouette(view,selection),cyan,1.25,ratio);
+  const preview=markers.transform;
+  if(preview?.bounds)selectionBox(ctx,view,ratio,[preview.bounds.lo,preview.bounds.hi],preview.invalid?red:orange);
+  const points=preview?.points??markers.marquee;
+  if(points?.length)brush(ctx,view,model,ids,ratio,{points,point:points[0],invalid:!!preview?.invalid,
+    color:preview?orange:cyan},false);
   if(anchor)outline(ctx,silhouette(view,anchor),orange,1.5,ratio);
   const overlap = overlaps(ghost?.point);
   if (ghost) {

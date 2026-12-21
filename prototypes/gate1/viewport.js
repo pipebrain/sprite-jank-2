@@ -335,7 +335,7 @@ function layerPlane(view,{axis,index}) {
 
 const shapes = new Set(['line','rectangle','box']);
 const brushes = new Set(['add','erase','paint']);
-export const isStrokeTool = action => brushes.has(action) || shapes.has(action);
+export const isStrokeTool = action => brushes.has(action) || shapes.has(action) || action==='marquee';
 
 function highlight(ctx, view, hit, color, tool, ratio) {
   const p = hit.point;
@@ -363,7 +363,7 @@ function highlight(ctx, view, hit, color, tool, ratio) {
 
 export function createViewport(canvas, onEdit, onHover, {
   camera: initial, onCamera, onNavigate, onResize, compact = false, drawOverlays,
-  resolveInput, onStroke, onInput,
+  resolveInput, onStroke, onInput, onMarquee,
 } = {}) {
   const ctx = canvas.getContext('2d');
   const scene = document.createElement('canvas'), back = scene.getContext('2d');
@@ -377,7 +377,7 @@ export function createViewport(canvas, onEdit, onHover, {
   if (workspace) camera.locked = false;
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag, linkedUnit;
   let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
-  let operation;
+  let operation, through=false, onProjection, onHandle;
   const places = action => action==='add' || (operation==='add' && (action==='line'||action==='rectangle'));
   let markers = {}, refreshHover = false, cells, slice, layer;
   let construction = {plane:'auto',spacing:'auto',width:1,snap:1};
@@ -416,6 +416,8 @@ export function createViewport(canvas, onEdit, onHover, {
     if (camera.grid && layer) layer.draw(back,ratio,construction);
     if (!slice) floorPlane(back,view,shadow,!workspace && camera.grid,ratio);
     dirty = false;
+    // Overlay handles use CSS pixels and exactly the same fit and pan as the model.
+    onProjection?.(projection(width,height,1,camera,compact,linkedUnit));
   }
 
   function pick(event, action = tool, stroke) {
@@ -498,13 +500,26 @@ export function createViewport(canvas, onEdit, onHover, {
       if (workspace) onHover(hit?.point ?? null,action);
       else onHover(hit?.point ?? null);
     }
-    canvas.style.cursor = pair || (drag?.moving&&!drag.stroke) ? 'grabbing' :
+    canvas.style.cursor = drag?.mode==='marquee' ? 'crosshair' : pair || (drag?.moving&&!drag.stroke) ? 'grabbing' :
       !action || action === 'orbit' ? 'grab' : 'crosshair';
     if (!view || dirty) return;
     ctx.clearRect(0,0,view.w,view.h);
     ctx.drawImage(scene,0,0);
     if (workspace) drawOverlays(ctx,view,model,ids,ratio,markers);
     else if (hit && tool !== 'orbit') highlight(ctx,view,hit,palette[slot],tool,ratio);
+    if (drag?.marquee) {
+      const [x,y,right,bottom]=drag.marquee;
+      ctx.save();
+      ctx.fillStyle='#53ebff1c';
+      ctx.fillRect(x,y,right-x,bottom-y);
+      ctx.lineWidth=ratio;
+      ctx.strokeStyle='#152332';
+      ctx.strokeRect(x,y,right-x,bottom-y);
+      ctx.setLineDash([5*ratio,3*ratio]);
+      ctx.strokeStyle='#7bf1ff';
+      ctx.strokeRect(x,y,right-x,bottom-y);
+      ctx.restore();
+    }
   }
   function request(rebuildScene = true) {
     dirty ||= rebuildScene;
@@ -629,7 +644,17 @@ export function createViewport(canvas, onEdit, onHover, {
     onResize?.();
   });
   resize.observe(canvas);
-  const listen = (type, fn) => canvas.addEventListener(type, fn, {signal:controller.signal, passive:false});
+  function listen(type,fn) {
+    const options={signal:controller.signal, passive:false};
+    canvas.addEventListener(type,fn,options);
+    // The SVG handles are siblings of the canvas. Route their initial hit
+    // through the same input profile, capture, pinch and cancellation logic.
+    if (workspace && (type==='pointerdown'||type==='wheel')) {
+      canvas.parentElement.addEventListener(type,e=>{
+        if (onHandle && e.target.closest('.transform-handles')) fn(e);
+      },options);
+    }
+  }
   function leave() {
     pointer = null;
     if (workspace && previous) {
@@ -639,8 +664,50 @@ export function createViewport(canvas, onEdit, onHover, {
     request(false);
   }
   function finishStroke(phase) {
+    if (drag?.mode==='handle') onHandle?.(phase,drag.handle,drag.event);
+    if (drag?.mode==='marquee') {
+      if (drag.marquee) onMarquee(phase,phase==='cancel'?[]:drag.points);
+      else if (phase==='end') {
+        const hit=pick(drag.anchor,'marquee');
+        onMarquee('end',hit?[hit.point]:[]);
+      }
+    }
     if (drag?.stroke) onStroke(phase,drag.last,drag.slot,drag.action,drag.axis);
     drag = null;
+  }
+  function marquee(e) {
+    if (dirty) rebuild();
+    if (dirty) return;
+    const rect=canvas.getBoundingClientRect();
+    const x=px=>clamp((px-rect.left)*view.w/rect.width,0,view.w);
+    const y=py=>clamp((py-rect.top)*view.h/rect.height,0,view.h);
+    const left=x(Math.min(drag.x,e.clientX)), right=x(Math.max(drag.x,e.clientX));
+    const top=y(Math.min(drag.y,e.clientY)), bottom=y(Math.max(drag.y,e.clientY));
+    const phase=drag.marquee?'update':'begin';
+    drag.marquee=[left,top,right,bottom];
+    drag.points=marqueePoints(left,top,right,bottom);
+    onMarquee(phase,drag.points);
+  }
+  function marqueePoints(left,top,right,bottom){
+    const points=[];
+    if (through) {
+      // The picking buffer has no buried cells. Project the complete model.
+      for (const p of cells) {
+        if (slice && p[slice.axis]!==slice.index) continue;
+        const [u,v]=view.project(p[0]+.5,p[1]+.5,p[2]+.5);
+        if (u>=left && u<=right && v>=top && v<=bottom) points.push(p.slice(0,3));
+      }
+    } else {
+      // Accept even a partially visible face. Several faces can refer to one voxel.
+      const seen=new Set();
+      for (let row=Math.floor(top);row<bottom;row++) {
+        for (let i=row*view.w+Math.floor(left),end=row*view.w+right;i<end;i++) {
+          if (ids[i]) seen.add(Math.floor(ids[i]/6));
+        }
+      }
+      for (const index of seen) points.push(model.points[index]);
+    }
+    return points;
   }
   function cancel() {
     finishStroke('cancel');
@@ -682,7 +749,12 @@ export function createViewport(canvas, onEdit, onHover, {
       drag.moving = true;
       if (drag.mode==='stroke') startStroke();
     }
-    if (drag.stroke) trace(e);
+    if (drag.mode==='handle') {
+      drag.event=e;
+      onHandle?.('update',drag.handle,e);
+    }
+    else if (drag.mode==='marquee') marquee(e);
+    else if (drag.stroke) trace(e);
     else if (drag.mode==='pan') panBy(e.clientX-drag.lastX,e.clientY-drag.lastY);
     else if (drag.mode==='zoom') zoom((drag.lastY-e.clientY)/55,drag.anchor);
     else if (drag.mode==='orbit') {
@@ -752,16 +824,20 @@ export function createViewport(canvas, onEdit, onHover, {
       return;
     }
     if (!touch) canvas.setPointerCapture(e.pointerId);
-    const action = actionFor(command);
+    const handle=onHandle && command==='pointer.apply' && e.target.closest('[data-handle]')?.dataset.handle;
+    const action = handle ? null : actionFor(command);
     // Rotation lock changes the orbit fallback. Explicit gestures and tool
     // strokes keep their bindings even when the camera cannot rotate.
     let mode = camera.locked ? 'pan' : 'orbit';
-    if (command==='pointer.zoom') mode = 'zoom';
+    if (handle) mode = 'handle';
+    else if (command==='pointer.zoom') mode = 'zoom';
     else if (command==='pointer.pan' || command==='pointer.cursor') mode = 'pan';
+    else if (command==='pointer.apply' && action==='marquee' && onMarquee) mode = 'marquee';
     else if (command==='pointer.apply' && onStroke && isStrokeTool(action)) mode = 'stroke';
-    drag = {id:e.pointerId, action, mode, slot:action==='erase'||(action===tool&&operation==='erase')?0:slot,
+    drag = {id:e.pointerId, action, mode, handle, event:e, slot:action==='erase'||(action===tool&&operation==='erase')?0:slot,
       x:e.clientX, y:e.clientY, lastX:e.clientX, lastY:e.clientY, yaw:camera.yaw, pitch:camera.pitch,
       anchor:e, start:mode==='stroke'?pick(e,action):null};
+    if (handle) onHandle('begin',handle,e);
     pointer = e;
     request(false);
   });
@@ -793,7 +869,7 @@ export function createViewport(canvas, onEdit, onHover, {
     finishStroke('end');
     pointer = e.pointerType==='touch' ? null : e;
     updateModifiers(e);
-    if (click && action && action!=='orbit') {
+    if (click && action && action!=='orbit' && action!=='marquee') {
       const hit = pick(e,action);
       if (hit && inside(hit.point)) {
         if (workspace && onStroke) onEdit(hit.point,color,action,hit.axis);
@@ -811,13 +887,27 @@ export function createViewport(canvas, onEdit, onHover, {
     listen('blur',cancel);
     window.addEventListener('blur',cancel,{signal:controller.signal});
     window.addEventListener('keydown',e=>{
-      if (e.key==='Escape' && (drag || pair)) cancel();
+      if (e.key==='Escape' && (drag || pair)) {
+        // A cancelled selection or handle drag consumes Escape. Only a
+        // second press should reach the workspace's deselect shortcut.
+        if (drag?.mode==='marquee'||drag?.mode==='handle') e.preventDefault();
+        cancel();
+      }
       else updateModifiers(e);
-    },{signal:controller.signal});
+    },{signal:controller.signal,capture:true});
     window.addEventListener('keyup',updateModifiers,{signal:controller.signal});
   }
   return {
     isVisible() { return !!(canvas.clientWidth && canvas.clientHeight && canvas.getClientRects().length); },
+    marqueeBetween(a,b) {
+      if(dirty)rebuild();
+      if(!view||dirty)throw Error('Choose a visible viewport.');
+      const centre=p=>view.project(p[0]+.5,p[1]+.5,p[2]+.5);
+      const [x,y]=centre(a),[u,v]=centre(b);
+      // Include both endpoints even when a line has zero screen width.
+      return marqueePoints(Math.max(0,Math.min(x,u)-.5),Math.max(0,Math.min(y,v)-.5),
+        Math.min(view.w,Math.max(x,u)+.5),Math.min(view.h,Math.max(y,v)+.5));
+    },
     focusCanvas() { canvas.focus({preventScroll:true}); },
     setCells(next, colors) {
       cells = next;
@@ -834,12 +924,22 @@ export function createViewport(canvas, onEdit, onHover, {
       refreshHover = true;
       prepareModel();
     },
-    setTool(name, color, op = name==='line'||name==='rectangle'?'add':name) {
-      const changed=tool!==name||operation!==op;
-      if (workspace && changed && drag?.mode==='stroke') finishStroke('cancel');
+    setTool(name, color, op = name==='line'||name==='rectangle'?'add':name, selectThrough=false) {
+      const changed=tool!==name||operation!==op||selectThrough!==through;
+      if (workspace && changed && ['stroke','marquee','handle'].includes(drag?.mode)) finishStroke('cancel');
       if (workspace && (changed || slot !== color)) refreshHover = true;
-      tool = name; slot = color; operation = op;
+      tool = name; slot = color; operation = op; through=selectThrough;
       request(false);
+    },
+    watchProjection(listener,handler) {
+      onProjection=listener;
+      onHandle=handler;
+      request();
+      return ()=>{
+        if (onProjection!==listener) return;
+        onProjection=onHandle=null;
+        if (drag?.mode==='handle') drag=null;
+      };
     },
     setMarkers(next) {
       const moved = !slice && layer && markers.cursor?.[layer.axis]!==next?.cursor?.[layer.axis];
@@ -889,7 +989,8 @@ export function createViewport(canvas, onEdit, onHover, {
     },
     setGrid(enabled) { setCamera({grid:!!enabled}); },
     destroy() {
-      if (drag?.stroke) finishStroke('cancel');
+      if (drag?.stroke||drag?.marquee) finishStroke('cancel');
+      onProjection=onHandle=null;
       controller.abort();
       resize.disconnect();
       cancelAnimationFrame(frame);

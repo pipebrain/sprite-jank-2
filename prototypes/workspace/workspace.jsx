@@ -11,6 +11,7 @@ import {StatusBar} from './status.jsx';
 import {useCommands} from './use-commands.js';
 import {launch,IconButton,Dialog} from './studio.jsx';
 import {useEditing,actions} from './editing.jsx';
+import {NumberPad} from './precision-input.jsx';
 import {Session,components,icons} from './panels.jsx';
 import {WorkspaceTabs,WorkspaceDialog} from './tabs.jsx';
 import {createLayout,isView,kind,kinds,title} from './layout.js';
@@ -266,6 +267,7 @@ function Workspace(state){
         {system.quickOpen&&<div className="quick-entry"><CommandLine session={session} mode="quick"/></div>}
       </div>
       <StatusBar/>
+      <NumberPad pad={system.precisionInput.pad}/>
       {projects.dialogContent}
       {popupType==='grid'&&<GridSettings session={session} dismiss={dismiss}/>}
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}

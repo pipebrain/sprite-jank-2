@@ -16,6 +16,8 @@ import {drawReference} from './reference-overlay.js';
 import {title} from './layout.js';
 import {cameraLabels,flipAxes} from './commands.js';
 import {fitLinkedViews,navigate} from './navigation.js';
+import {TransformHandles} from './transform-handles.jsx';
+import {describe} from './precision.js';
 
 export const Session=createContext(null);
 export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History,
@@ -93,6 +95,7 @@ function SceneViewport({api:{id}}){
       resolveInput:gesture=>commit.current.controls.resolve(gesture),
       onInput:key=>commit.current.runAt(id,key),
       onStroke:(...args)=>commit.current.strokeAt(id,...args),
+      onMarquee:(...args)=>commit.current.onMarquee(...args),
       onCamera:readCamera,
       onResize:()=>{if(desk.linked.includes(id))fitLinkedViews(desk);},
       onNavigate:(next,command)=>{
@@ -124,7 +127,8 @@ function SceneViewport({api:{id}}){
   useEffect(()=>{renderer.current.setCells(cells,palette);},[id,cameras,cells]);
   useEffect(()=>{renderer.current.setConstruction(session.construction);},[id,cameras,session.construction]);
   useEffect(()=>{renderer.current.setSlice(slice);},[id,cameras,slice]);
-  useEffect(()=>{renderer.current.setTool(gesture,slot,operation);},[id,cameras,gesture,slot,operation]);
+  const p=session.precision;
+  useEffect(()=>{renderer.current.setTool(gesture,slot,operation,p.through);},[id,cameras,gesture,slot,operation,p.through]);
   useEffect(()=>{
     const reference=source&&opacity?{source,index:refIndex,opacity:opacity/100}:null;
     renderer.current.setMarkers(reference?{...markers,reference,camera}:markers);
@@ -147,6 +151,9 @@ function SceneViewport({api:{id}}){
   return <section className="viewport" data-view={id} aria-label={title(id)}
     data-tool={tool} data-cursor={cursor.join()} data-ghost={ghost?.point.join()||''}
     data-operation={operation} data-affected={affected}
+    data-selection={session.selectedPoints.length} data-select-mode={p.selectMode}
+    data-handle-focus={p.handle} data-transform-target={p.target}
+    data-transform={p.spec?.kind??''} data-invalid={p.invalid}
     data-command-target={session.target===id}
     onPointerDownCapture={()=>{desk.selectView(id);desk.keyboardTarget=false;}}
     onFocusCapture={()=>desk.selectView(id)}>
@@ -175,6 +182,7 @@ function SceneViewport({api:{id}}){
       <canvas className="space" aria-label={session.projectName+' voxel model'} ref={canvas} tabIndex="0" onContextMenu={contextMenu}
         onPointerEnter={()=>{desk.hovered=id;}} onPointerMove={()=>{desk.hovered=id;desk.keyboardTarget=false;}}
         onPointerLeave={()=>{if(desk.hovered===id)desk.hovered=null;}}/>
+      <TransformHandles session={session} renderer={renderer} id={id} camera={camera}/>
       {gizmo.gizmoVisible&&<AxisGuide camera={camera} renderer={renderer} run={run} prefs={gizmo}/>}
       {source&&!!opacity&&<label className="reference-opacity">
         <Image size={14}/><input type="range" min="5" max="100" aria-label="Reference opacity" value={opacity}
@@ -183,10 +191,19 @@ function SceneViewport({api:{id}}){
       {doc.blocked&&<div className="stale"><TriangleAlert/>No intersection · Previous model</div>}
     </div>
     <div className="view-footer">
-      <span className={ghost?.invalid||ghost?.operation==='erase'?'invalid':''}>{ghost?<><Box size={13}/>
+      {p.spec?<div className={'transform-preview'+(p.invalid?' problem':'')}>
+        <b title={p.invalid||describe(p.spec)}>{p.invalid||describe(p.spec)+' · '+p.affected+
+          (p.target==='selection'?' selected':' changed')}</b>
+        {session.target===id&&<>
+          <button aria-label="Cancel preview" onClick={p.cancel}>Cancel</button>
+          <button aria-label="Apply preview" disabled={!!p.invalid} onClick={p.apply}>Apply</button>
+        </>}
+      </div>:<span className={ghost?.invalid||ghost?.operation==='erase'?'invalid':''}>{ghost?<><Box size={13}/>
         {affected!==null&&<strong>{operation[0].toUpperCase()+operation.slice(1)} · {affected} {affected===1?'voxel':'voxels'}</strong>}
         <span className="ghost-position">{ghost.point.map((n,i)=>'XYZ'[i]+' '+n).join('  ')}</span></>:
-        <><Mouse size={14}/>{toolName} · {slice?'XYZ'[slice.axis]+' '+slice.index:dragHint}</>}</span>
+        <><Mouse size={14}/>{toolName} · {p.kind&&p.bounds?
+          (p.kind==='select'?session.selectedPoints.length+' selected':p.handle.toUpperCase()+' · '+p.target):
+          slice?'XYZ'[slice.axis]+' '+slice.index:dragHint}</>}</span>}
       <IconButton icon={Minus} label="Zoom out" onClick={()=>run('view.zoomOut')}/>
       <output aria-label="Zoom">{Math.round((camera.scale||1)*100)}%</output>
       <IconButton icon={Plus} label="Zoom in" onClick={()=>run('view.zoomIn')}/>

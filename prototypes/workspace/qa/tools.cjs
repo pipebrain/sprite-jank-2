@@ -63,7 +63,9 @@ async function check(browser){
   const filled=await snapshot();
   assert(filled.edits.length>1&&filled.edits.every(c=>c[3]===10));
   await undo();
-  await click('Box Select');
+  await click('Select');
+  await showPanel(page,'Tool Settings');
+  await page.getByLabel('Selection mode').selectOption('box');
   await drag(.05,.02);
   assert(await button('Undo').isDisabled());
   await showPanel(page,'Tool Settings');

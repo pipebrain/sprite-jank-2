@@ -53,6 +53,8 @@ const standard={
   'Mod+Z':'history.undo','Mod+Shift+Z':'history.redo','Mod+Y':'history.redo',
   1:'tool.select',2:'tool.add',3:'tool.erase',4:'tool.paint',E:'tool.erase',B:'tool.paint',
   C:'tool.cursor',I:'tool.eyedropper',M:'tool.box',L:'tool.line',R:'tool.rectangle',G:'tool.fill',
+  'Shift+C':'tool.cube','Shift+M':'tool.move','Shift+R':'tool.rotate','Shift+E':'tool.extrude','Shift+S':'tool.scale',
+  'Shift+N':'transform.number',
   '[':'brush.smaller',']':'brush.larger',F:'view.focus',Home:'view.frame',V:'view.next',Tab:'view.next',
   '=':'view.zoomIn','-':'view.zoomOut',PageUp:'ghost.deeper',PageDown:'ghost.nearer',
   Enter:'ghost.apply',P:'ghost.place','Shift+/':'help.open',Escape:'selection.clear',
@@ -80,12 +82,13 @@ export function presets(ids){
   }
   return [
     preset('Default'),
-    preset('Blender',{}, {X:'tool.erase',B:'tool.box','.':'view.focus','Shift+A':'tool.add','Shift+S':'tool.cursor'}),
+    preset('Blender',{}, {X:'tool.erase',B:'tool.box','.':'view.focus','Shift+A':'tool.add','Shift+S':'tool.cursor',
+      G:'tool.move',R:'tool.rotate',S:'tool.scale',E:'tool.extrude'}),
     preset('Photoshop',{}, {V:'tool.select','Mod+0':'view.frame','Mod+=':'view.zoomIn','Mod+-':'view.zoomOut'}),
     preset('Keyboard',{mouse:false,touch:false}),
     preset('Mouse',{keyboard:false,touch:false},{Mouse3:'pointer.orbit',Mouse2:'pointer.pan'}),
     preset('Touch',{keyboard:false,mouse:false}),
-    preset('Gamepad',{gamepad:true})
+    preset('Gamepad',{gamepad:true},{Pad11:'transform.tools'})
   ];
 }
 

@@ -194,9 +194,9 @@ export function voxelTools({inside,key,size}){
         q[u]=(cu+k*cv+snap)/2-k*p[v];
         q[v]=(cv-k*cu-snap)/2+k*p[u];
       }
-      if(!inside(q))throw Error('Rotation would move voxels outside the grid. Choose a different pivot or selection.');
+      if(!inside(q))throw Object.assign(Error('Rotation would move voxels outside the grid. Choose a different pivot or selection.'),{points:[q]});
       const dest=key(q);
-      if(occupied.has(dest)&&!moving.has(dest))throw Error('Rotation would overwrite an unselected voxel. Select the whole area first.');
+      if(occupied.has(dest)&&!moving.has(dest))throw Object.assign(Error('Rotation would overwrite an unselected voxel. Select the whole area first.'),{points:[q]});
       patch.set(dest,[...q,occupied.get(key(p))]);
       if(selection)moved.push(q);
     }

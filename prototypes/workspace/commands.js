@@ -6,6 +6,7 @@ import {kinds,title} from './layout.js';
 import {cameraPlane} from './viewport.js';
 import {toggleNavigation} from './navigation.js';
 import {toolModes} from './tool-modes.js';
+import {registerPrecision} from './precision-commands.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
@@ -66,6 +67,7 @@ function viewAxes({right,down},slice){
   }
   return basis;
 }
+export const cameraAxes=(camera={},slice)=>viewAxes(cameraPlane(camera),slice);
 export function flipAxes(camera={},slice){
   const [horizontal,vertical]=viewAxes(cameraPlane(camera),slice);
   return [horizontal[0],vertical[0]];
@@ -91,7 +93,7 @@ function nudge(s,id,direction){
   p.forEach((value,i)=>{p[i]=Math.max(0,Math.min(size[i]-1,value));});
   if(s.slice&&dimension===2)s.setSlice({axis,index:p[axis]});
   s.desk.keyboardTarget=true;
-  s.ghostAt(p);
+  s.ghostAt(p,s.desk.renderers.get(id));
   s.desk.renderers.get(id)?.focusCanvas();
 }
 
@@ -184,7 +186,7 @@ export function createCommands(s,tools){
       {disabled:action==='delete'&&desk.items.length===1?'Keep at least one workspace.':''});
   for(const [id,icon,label] of tools){
     edit('tool.'+id,label,'Tools · Activate '+label+'.',()=>s.activate(id),
-      {icon,aliases:[label.toLowerCase()],disabled:['select','cursor','eyedropper','box'].includes(id)?'':blocked});
+      {icon,aliases:id==='select'?['select','select single']:[label.toLowerCase()],disabled:['select','cursor','eyedropper','box'].includes(id)?'':blocked});
     for(const [mode,name] of Object.entries(toolModes[id]??{})){
       edit(id+'.'+mode,label+' · '+name,'Tool Settings · Use '+label+' with '+name.toLowerCase()+'.',
         ()=>s.activate(id,mode),{icon,disabled:blocked});
@@ -212,12 +214,17 @@ export function createCommands(s,tools){
   edit('colour.set','Choose colour','Colour · Choose a colour by name, hex or palette slot.',(_,slot)=>s.choose(slot),
     {syntax:'colour',aliases:['color'],args:'name | hex | slot',parse:colourArg,example:'colour Signal red'});
   edit('selection.clear','Clear selection','Cancel the current action or leave maximized view.',()=>{
-    if(desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();
+    if(s.precision.spec||s.markers.anchor)s.precision.cancel();
+    else if(!s.precision.region&&desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();
     else{s.cancelStroke();s.deselect();}
   },{aliases:['cancel']});
-  edit('selection.box','Select box','Select the cells between two grid coordinates.',(_,a,b)=>s.selectBox(a,b),
-    {syntax:'select box',args:'x y z x y z',example:'select box 0 0 0 '+centre,parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
-  const transformDisabled=blocked||(!s.selectedPoints.length&&!s.slice?'Select voxels or enable a slice first.':'');
+  edit('selection.box','Select box','Select the cells between two grid coordinates.',(_,a,b)=>a?s.selectBox(a,b):s.activate('select','box'),
+    {syntax:'select box',args:'x y z x y z',defaults:true,example:'select box 0 0 0 '+centre,parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
+  registerPrecision({...s,gridSize:size},edit,blocked);
+  command('select.marquee','Select projected rectangle','Viewport','Project two grid positions and use visible or through selection.',
+    (id,a,b)=>s.onMarquee('end',desk.renderers.get(id).marqueeBetween(a,b)),{
+      args:'x y z x y z',parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
+  const transformDisabled=blocked||(!s.selectedPoints.length&&(!s.slice||s.precision.region)?'Select voxels or enable a slice first.':'');
   for(const [dimension,direction] of ['Horizontal','Vertical'].entries()){
     const label='Flip '+direction;
     edit('flip.'+direction.toLowerCase(),label,'Edit · Reflect the selection or active slice in the targeted view.',id=>{
@@ -248,6 +255,7 @@ export function createCommands(s,tools){
   }
   for(const action of ['add','paint','erase','select','eyedropper','line','rectangle','box','fill']){
     edit('voxel.'+action,'Voxel '+action,'Apply '+action+' at an exact grid position.',(_,xyz,axis)=>{
+      if(action==='box'&&s.gesture==='marquee')return s.apply(xyz,s.slot,'box',axis);
       if(s.tool!==action&&s.gesture!==action)fail('Activate '+action+' first.');
       s.apply(xyz,s.slot,s.gesture,axis);
     },{args:'x y z',parse:t=>[point(t)],disabled:blocked,example:'voxel '+action+' '+centre});
@@ -313,15 +321,17 @@ export function createCommands(s,tools){
   }
   for(const name of ['left','right','up','down','nearer','deeper'])
     command('ghost.'+name,'Move ghost '+name,'Viewport','Move the editing target one voxel in the current view.',id=>nudge(s,id,name));
-  command('ghost.at','Preview tool at coordinates','Viewport','Show the affected voxels and count before committing.',(_,xyz)=>{
+  command('ghost.at','Preview tool at coordinates','Viewport','Show the affected voxels and count before committing.',(id,xyz)=>{
     if(s.slice&&xyz[s.slice.axis]!==s.slice.index)fail('Choose a point on the active slice.');
     desk.keyboardTarget=true;
-    s.ghostAt(xyz);
+    s.ghostAt(xyz,desk.renderers.get(id));
   },{args:'x y z',parse:t=>[point(t)],example:'ghost at '+centre});
-  command('ghost.apply','Apply tool','Viewport','Use the active tool at the ghost or cursor.',()=>{
+  command('ghost.apply','Apply tool','Viewport','Use the active tool at the ghost or cursor.',id=>{
     const p=[...(s.markers.ghost?.point||s.markers.cursor)];
     if(s.slice)p[s.slice.axis]=s.slice.index;
     if(!inside(p))fail('The target is outside the grid.');
+    if(s.precision.spec)return s.precision.apply();
+    if(s.gesture==='marquee')return s.marqueeCorner(p,desk.renderers.get(id));
     s.apply(p,s.slot,s.gesture);
   },{disabled:blocked});
   command('ghost.place','Place cursor at ghost','Viewport','Move the cursor to the current editing target.',()=>{
@@ -357,6 +367,7 @@ export function parseLine(commands,line){
 }
 
 export function formatLine(command,args){
+  if(command.format)return command.format(args);
   const values=args.map(arg=>Array.isArray(arg)?arg.join(' '):arg===null?'off':
     typeof arg==='object'?axes[arg.axis]+' '+arg.index:String(arg));
   return [command.syntax,...values].join(' ');

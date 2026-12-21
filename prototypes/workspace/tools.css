@@ -7,7 +7,7 @@
 .toolbox.tools {padding:6px 8px}
 .tool-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
 .tool-grid button {
-  height:clamp(21px,calc((100cqh - 12px)/5),37px);color:#ccd4de;gap:5px;
+  height:clamp(21px,calc((100cqh - 15px)/6),37px);color:#ccd4de;gap:5px;
   padding:0 5px;justify-content:flex-start;font-size:12px;border-radius:5px
 }
 .tool-grid button svg {width:15px;height:15px}
@@ -97,17 +97,26 @@
   .tool-grid button svg {width:13px;height:13px}
 }
 @container (min-width:510px) {
-  .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tool-grid {grid-template-columns:repeat(7,minmax(0,1fr))}
   .tool-grid button {height:clamp(26px,calc((100cqh - 3px)/2),40px);justify-content:center}
   .tool-grid kbd {display:none}
 }
 @container (max-width:177px) or ((max-height:116px) and (max-width:509px)) {
-  .tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tool-grid {grid-template-columns:repeat(7,minmax(0,1fr))}
   .tool-grid button {height:clamp(22px,calc((100cqh - 3px)/2),39px);justify-content:center}
   .tool-grid button span,.tool-grid kbd {display:none}
 }
 @container (max-height:100px) {
   .cursor-controls p {display:none}
+}
+@container (min-width:178px) and (max-width:509px) and (min-height:117px) {
+  .tool-grid {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .tool-grid button {grid-column:span 3}
+  .tool-grid button:nth-last-child(-n+3) {grid-column:span 2;gap:3px;padding:0 3px}
+  .tool-grid button:nth-last-child(-n+3) kbd {display:none}
+}
+@container (min-width:178px) and (max-width:208px) and (min-height:117px) {
+  .tool-grid button:nth-last-child(-n+3) svg {display:none}
 }
 @container (max-height:123px) {
   .tool-options select,.tool-options .option-row button {height:23px}

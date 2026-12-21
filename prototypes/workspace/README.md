@@ -97,10 +97,10 @@ Search by command name or key. Click **+** on a command to add another binding. 
 
 | Device | Starting controls |
 |---|---|
-| Keyboard | Move the ghost with arrows, change depth with Page Up/Down, press Enter to apply or P to place the cursor. V cycles cameras. Tab cycles multiple visible canvases when one has focus. Shift + Tab leaves the canvas. Alt + arrows orbits and Shift + arrows pans. |
+| Keyboard | Move the ghost with arrows, change depth with Page Up/Down, press Enter to apply or P to place the cursor. V cycles cameras. Tab cycles visible canvases, or handles during a transformation. Shift + Tab leaves the canvas. Alt + arrows orbits and Shift + arrows pans outside a transform. |
 | Mouse | Click or drag with the active tool. In the Mouse preset, right-drag orbits and middle-drag pans. In Default, middle-drag orbits. The wheel zooms at the pointer. |
 | Touch | Tap to apply, drag to paint or use Select to orbit. A second contact cancels a pending stroke. Drag two fingers to pan or pinch to zoom. |
-| Gamepad | Opt in with the Gamepad profile or its device toggle. The left stick and D-pad move the ghost. The right stick orbits. Pad0 applies, Pad2/3 undo and redo, Pad6/7 zoom, Pad8 opens Controls and Pad9 opens the Command Line. |
+| Gamepad | Opt in with the Gamepad profile or its device toggle. The left stick and D-pad move the ghost. The right stick orbits. Pad0 applies, Pad2/3 undo and redo outside precision controls, Pad6/7 zoom outside transforms, Pad8 opens Controls and Pad9 opens the Command Line. |
 
 The controller adapter reads browser-exposed buttons 0–16 and signed directions on axes 0–3. Other peripherals require a compatible browser input or an adapter. New actions belong in [commands.js](commands.js). Device names, gesture validation and preset bindings live in [input-profiles.js](input-profiles.js). [use-commands.js](use-commands.js) dispatches commands to the current editing session or a specific viewport. The renderer handles continuous gesture phases and picking.
 
@@ -129,8 +129,64 @@ Choose a tool in **Tools** and edit its parameters in **Tool Settings**. Pick a 
 
 - **[** and **]** step through 1, 3, 5 and 7 cell brushes. Choose Cube or Sphere. Combine X, Y and Z mirrors. A slice limits edits to its plane, so mirroring across its fixed axis is disabled.
 - **Eyedropper** (I) or Alt/Option-click samples a colour and activates Paint. **Fill** (G) starts in Paint mode and follows face-connected cells of the sampled colour.
-- **Box Select** (M) selects occupied voxels for painting or erasing. **Line** (L) and **Rectangle** (R) start in Add mode. Drag or choose two endpoints. Use a slice for precise depth.
+- **Select** (1) offers Single, Box and Cube in Tool Settings. **Line** (L) and **Rectangle** (R) start in Add mode. Drag or choose two endpoints. Use a slice for precise depth.
 - In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Right and Top use the corresponding image, while Back, Left and Bottom show its reverse. Kestrel can still display an excluded image for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the navigation gizmo.
+
+## Select precisely
+
+Start with **Select** and choose a mode in **Tool Settings**. Replace, Add, Subtract and Intersect determine how a new selection combines with the current one. The cyan overlay marks the selection in every view.
+
+| Mode | Default shortcut | What to do |
+| --- | --- | --- |
+| Single | 1 | Click one occupied cell. |
+| Box | M | Drag a rectangle across the screen. This selects visible surfaces. **Select through** includes hidden voxels whose centres project inside the rectangle. |
+| Cube | Shift+C | Drag or pick opposite corners of a volume. Adjust its six faces from any view or enter Position and Size. The dimensions can differ. |
+
+For a precise three-dimensional selection, draw in Front, then adjust the depth handle in Right. Use the numeric fields for a face viewed edge-on. An active slice restricts the selection to that layer. A Cube can include empty margins. Position is the minimum XYZ corner, Size counts cells, and Anchor chooses the end or middle that stays fixed when resizing. Centre keeps the lower middle cell fixed when an even size changes to an odd size.
+
+## Preview and apply a change
+
+The **Selection** target moves or adjusts the box and selects the occupied voxels within its new bounds. The model stays untouched. **Voxels** moves or changes the actual material. This is the default when you activate a transform tool. The selected cells travel with the edit. Choose a target before adjusting the handles.
+
+| Tool | Default shortcut | Controls |
+| --- | --- | --- |
+| Move | Shift+M | Drag an axis arrow or a square between two axes. Enter an XYZ offset for exact placement. |
+| Rotate | Shift+R | Drag a ring in quarter-turn increments, tap for +90°, or choose X, Y or Z and a signed angle. Positive angles follow the right-hand rule about the world axis. |
+| Extrude | Shift+E | Choose a signed face. Positive distances pull the outermost selected cell in each column outward, copying its colour. Negative distances push inward, removing selected layers only. |
+| Scale | Shift+S | Enlarge uniformly or by axis with whole factors from 1 to 4. A 2× enlargement on all axes replaces each source voxel with a 2 × 2 × 2 block of its colour. |
+
+Click or tap handles to step, drag to adjust, or use the fields, label drags and −/+ buttons in Tool Settings. Orange shows the proposed result. A red preview or error prevents Apply if a destination would overwrite other material, cross the active slice or leave the grid. Check the change in any viewport before choosing **Apply** in Tool Settings or the selected viewport footer. A committed model change takes one Undo step. **Cancel** or Escape discards the preview while keeping the selection. Press Escape again to clear it. Camera rotation lock leaves the handles active.
+
+**Keyboard.** Focus a canvas. Arrows and Page Up/Down position the ghost before selecting the two corners with Enter. During a move they adjust the preview relative to the chosen view. Tab cycles handles. An explicitly chosen axis constrains movement and a chosen face expands or shrinks its side. Shift+arrows use four times the current step for movement. Type a number during a voxel transform or open the keypad with Shift+N. Enter accepts the number, then Enter applies the preview. The Blender profile maps G, R, E and S to Move, Rotate, Extrude and Scale. The default profile keeps R for Rectangle and G for Fill.
+
+**Gamepad.** In the Gamepad profile, press the right stick to cycle Single, Box, Cube, Move, Rotate, Extrude and Scale. Use the D-pad or left stick for movement, LB/RB for depth and A to set the corners. Before a transform, Y cycles selection operations and X toggles Select Through in Box. During a transform, Y cycles handles, LT switches Selection/Voxels, RT accelerates movement, X opens the keypad, A applies and B cancels. On the keypad use the D-pad and A to select keys, X to backspace, Y for the next field and B to close. Choose **Use** to stage the number.
+
+### Command Line and macros
+
+Each line below is a separate command. On the starter cube, this selects a 2 × 2 × 2 corner, previews it two cells to the left and commits the move.
+
+```text
+select cube 4 4 4 2 2 2
+selection info
+move x -2
+transform preview
+transform apply
+```
+
+| Command | Effect |
+| --- | --- |
+| `select box 4 4 4 5 5 5` | Select a volume by two inclusive corners. This preserves the original command. |
+| `select cube 4 4 4 2 2 2` | Select the same volume by origin and dimensions. |
+| `select through on`, `select marquee 4 4 4 5 4 5` | Project two positions into the targeted camera and use its screen rectangle. |
+| `selection operation subtract` | Combine subsequent picks using replace, add, subtract or intersect. |
+| `selection count`, `selection bounds`, `selection info` | Inspect the current selection. |
+| `selection move x 2`, `selection expand z+ 4`, `selection shrink y- 1` | Preview shifting a region or adjusting one face. |
+| `selection resize 4 6 8`, `selection set 4 4 4 7 9 11` | Stage new dimensions or exact inclusive bounds. |
+| `move 2 0 -4`, `rotate z 90`, `extrude z+ 3`, `scale x 2` | Stage a voxel edit. Prefix with `selection` to adjust the box instead. |
+| `transform anchor centre`, `transform step 2`, `transform handle x` | Set the anchor, step or active handle. |
+| `transform preview`, `transform apply`, `transform cancel` | Inspect, commit or discard the current proposal. |
+
+Each staged command replaces the previous proposal. Include **transform apply** between successive edits in a macro. The existing `rotate cw`, `rotate ccw`, `rotate 180` and Flip shortcuts still commit immediately relative to the selected view.
 
 ## Erase, paint or add with a shape
 

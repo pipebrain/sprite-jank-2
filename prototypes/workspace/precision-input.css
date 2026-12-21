@@ -1,0 +1,8 @@
+.precision-shade {position:absolute;inset:0;background:#08090b80;z-index:1000;display:grid;place-items:center}
+.number-pad {width:min(288px,95vw);background:#20252d;color:#e4e9f1;padding:13px;border:1px solid #49515c;border-radius:10px;box-shadow:0 12px 40px #0008;max-height:98%;overflow:auto}
+.number-pad header {display:flex;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:10px}
+.number-pad output {background:#13171c;border-radius:4px;padding:6px 10px;min-width:76px;text-align:right;font:15px var(--mono)}
+.number-pad>div {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.number-pad button {min-height:clamp(27px,8vh,43px);background:#333b46;font:14px var(--mono)}
+.number-pad button:hover,.number-pad .pad-active {background:#573722;outline:1px solid var(--orange);color:#ffbe8f}
+.number-pad p {color:#bdc6d3;font:11px/1.4 system-ui;margin:10px 0 0}

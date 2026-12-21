@@ -1,6 +1,6 @@
 import React,{useMemo,useState,useCallback,useEffect,useRef} from 'react';
 import {
-  MousePointer2,Plus,Eraser,Paintbrush,Crosshair,LocateFixed,RotateCcw,BoxSelect,
+  MousePointer2,Plus,Eraser,Paintbrush,Crosshair,LocateFixed,RotateCcw,Move,RotateCw,Scaling,Box,
   Pipette,PaintBucket,Slash,RectangleHorizontal,Grid3X3
 } from 'lucide-react';
 import {inside,key,size} from './model.js';
@@ -8,14 +8,17 @@ import {names,palette} from './generated.js';
 import {IconButton,Palette} from './studio.jsx';
 import {voxelTools} from './voxel-tools.js';
 import {resolveTool,toolModes} from './tool-modes.js';
+import {geometry,usePrecision,names as precisionTools} from './precision.js';
+import {PrecisionSettings} from './precision-settings.jsx';
 import {gridDefaults} from './grid-settings.jsx';
 import './tools.css';
 
 export const actions=[
-  ['select',MousePointer2,'Select','1'],['add',Plus,'Add','2'],['erase',Eraser,'Erase','3'],
-  ['paint',Paintbrush,'Paint','4'],['cursor',Crosshair,'3D Cursor','C'],
-  ['eyedropper',Pipette,'Eyedropper','I'],['box',BoxSelect,'Box Select','M'],
-  ['line',Slash,'Line','L'],['rectangle',RectangleHorizontal,'Rectangle','R'],['fill',PaintBucket,'Fill','G']
+  ['select',MousePointer2,'Select','1'],['move',Move,'Move'],['rotate',RotateCw,'Rotate'],
+  ['cursor',Crosshair,'3D Cursor','C'],['add',Plus,'Add','2'],['erase',Eraser,'Erase','3'],
+  ['paint',Paintbrush,'Paint','4'],['eyedropper',Pipette,'Eyedropper','I'],
+  ['line',Slash,'Line','L'],['rectangle',RectangleHorizontal,'Rectangle','R'],['fill',PaintBucket,'Fill','G'],
+  ['extrude',Box,'Extrude'],['scale',Scaling,'Scale']
 ];
 const {target,box,flip,rotate}=voxelTools({inside,key,size});
 const middle=()=>size.map(n=>Math.floor(n/2));
@@ -45,12 +48,14 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const [slice,changeSlice]=useState(null);
   const [cursor,place]=useState(reconstruction?savedCursor:middle),[selected,setSelected]=useState([]);
   const [pivotChoice,setPivot]=useState(null);
+  const [region,setRegion]=useState(null),[marquee,setMarquee]=useState(null);
   // Follow a sparse selection across transforms and undo without putting UI state
   // in project files. Selecting again ends the previous selection's history.
   const versions=useRef(new WeakMap());
-  function select(points){
+  function select(points,bounds=null){
     versions.current=new WeakMap();
     setPivot(null);
+    setRegion(bounds);
     setSelected(points);
   }
   const [hover,setHover]=useState(null),[anchor,setAnchor]=useState(null);
@@ -66,13 +71,16 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const occupied=useMemo(()=>new Map(cells.map(c=>[key(c),c[3]])),[cells,documentId]);
   const blocked=doc.blocked||busy;
   const active=blocked&&drawing(tool)?'select':tool;
-  const {gesture,operation,mode}=resolveTool(active,choice);
+  const selectMode=active==='select'?choice??'single':'single';
+  const {gesture:basic,operation,mode}=resolveTool(active,choice);
+  const transforming=active!=='select'&&precisionTools.includes(active);
+  const gesture=transforming?'select':selectMode==='box'?'marquee':selectMode==='cube'?'box':basic;
   const selectedPoints=useMemo(()=>selected.filter(p=>occupied.has(key(p))),[selected,occupied]);
-  const selectionKeys=useMemo(()=>selectedPoints.length?new Set(selectedPoints.map(key)):null,[selectedPoints]);
+  const selectionKeys=useMemo(()=>selectedPoints.length||region?new Set(selectedPoints.map(key)):null,[selectedPoints,region]);
   const settings=useMemo(()=>({occupied,width,shape,mirror,slice,selectionKeys,operation,slot}),
     [occupied,width,shape,mirror,slice,selectionKeys,operation,slot]);
   const selection=selectedPoints[0]??null;
-  const pivot=pivotChoice==='cursor'?'cursor':selection&&pivotChoice!=='slice'?'selection':'slice';
+  const pivot=pivotChoice==='cursor'?'cursor':(selection||region)&&pivotChoice!=='slice'?'selection':'slice';
 
   useEffect(()=>{
     if(!reconstruction)return;
@@ -80,9 +88,12 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   },[cursor,reconstruction]);
   const cancelStroke=useCallback(()=>{
     drag.current=null;
+    setMarquee(null);
     setDraft(null);
     setAnchor(null);
   },[]);
+  const precision=usePrecision({tool:active,selectMode,doc,documentId,occupied,selectedPoints,region,cursor,pivot,
+    slice,blocked,activate,select,cancelStroke,transform,rememberSelection});
   useEffect(()=>{
     cancelStroke();
     if(doc.label==='Clear scene'){
@@ -90,14 +101,22 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
       return;
     }
     const restored=versions.current.get(doc);
-    setSelected(old=>restored??(old.some(p=>!occupied.has(key(p)))?old.filter(p=>occupied.has(key(p))):old));
+    if(restored)setRegion(restored.bounds);
+    setSelected(old=>restored?.points??(old.some(p=>!occupied.has(key(p)))?old.filter(p=>occupied.has(key(p))):old));
   },[occupied,cancelStroke,doc]);
 
   // An old viewport's delayed leave must not clear another viewport's target.
   const preview=useCallback((id,point,action)=>{
     setHover(previous=>point?{id,point,action}:previous?.id===id?null:previous);
   },[]);
-  function ghostAt(point){preview('keyboard',point,gesture);}
+  function ghostAt(point,renderer){
+    preview('keyboard',point,gesture);
+    if(gesture==='marquee'&&anchor&&renderer)setMarquee(renderer.marqueeBetween(anchor.point,point));
+  }
+  function marqueeCorner(point,renderer){
+    if(!anchor)return setAnchor({point});
+    onMarquee('end',renderer.marqueeBetween(anchor.point,point));
+  }
   function footprint(point,action,origin){
     const start=origin?.point??point;
     if(action==='box')return box(start,point,occupied,slice);
@@ -106,24 +125,31 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   }
   const markers=useMemo(()=>{
     let ghost=draft;
-    if(!ghost&&hover&&(hover.action===gesture||hover.action==='cursor')){
+    if(!ghost&&hover&&((!transforming&&hover.action===gesture&&(gesture!=='marquee'||hover.id==='keyboard'))||hover.action==='cursor')){
       const {point,action}=hover;
       ghost={point,tool:action,points:footprint(point,action,anchor)};
     }
     if(ghost)ghost={...ghost,operation:ghost.tool===gesture?operation:ghost.tool,
       color:palette[slot],invalid:!valid(ghost.point)||!ghost.points.length};
     return {cursor,selection,selectedPoints,ghost,anchor:anchor?.point,anchorAxis:anchor?.axis};
-  },[hover,cursor,selection,selectedPoints,gesture,operation,settings,slot,draft,anchor]);
+  },[hover,cursor,selection,selectedPoints,gesture,operation,settings,slot,draft,anchor,transforming]);
 
   function selectBox(start,end){
     const points=valid(start)&&valid(end)?box(start,end,occupied,slice):[];
-    select(points);
+    precision.cancel();
+    const bounds=geometry.boundsOf([start,end]);
+    if(slice){
+      if(bounds.lo[slice.axis]>slice.index||bounds.hi[slice.axis]<slice.index)throw Error('Selection misses the active slice.');
+      bounds.lo[slice.axis]=bounds.hi[slice.axis]=slice.index;
+    }
+    precision.combinePoints(points,bounds);
     return points;
   }
-  function rememberSelection(next,moved){
+  function rememberSelection(next,moved,bounds=null){
     if(!next||!selection)return;
-    versions.current.set(doc,selectedPoints);
-    versions.current.set(next,moved);
+    versions.current.set(doc,{points:selectedPoints,bounds:region});
+    versions.current.set(next,{points:moved,bounds});
+    setRegion(bounds);
     setSelected(moved);
   }
   function erase(points,label){
@@ -149,8 +175,8 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     if(colour){setSlot(colour);activate('paint');}
     return colour;
   }
-  function commit(point,colour,action,points){
-    if(action==='box')select(points);
+  function commit(point,colour,action,points,start){
+    if(action==='box')precision.combinePoints(points,geometry.boundsOf([start??point,point]));
     else if(!blocked&&points.length){
       if(operation==='erase')return erase(points,toolName);
       edit(point,colour,toolName,points);
@@ -159,18 +185,20 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   function apply(point,colour=slot,action=gesture,axis){
     if(!valid(point))return;
     if(action==='cursor')return place(point);
-    if(action==='select')return select(occupied.has(key(point))?[point]:[]);
+    if(transforming||precision.spec)return;
+    if(action==='select'||action==='marquee')return precision.combinePoints(occupied.has(key(point))&&
+      (!slice||point[slice.axis]===slice.index)?[point]:[]);
     if(action==='eyedropper')return sample(point);
-    if(action!==gesture||blocked&&drawing(action))return;
+    if(action!==gesture&&!(action==='box'&&gesture==='marquee')||blocked&&drawing(action))return;
     if(paired(action)&&!anchor)return setAnchor({point,axis});
-    commit(point,colour,action,footprint(point,action,anchor));
+    commit(point,colour,action,footprint(point,action,anchor),anchor?.point);
     setAnchor(null);
   }
 
   // Keep the working stroke outside document history. Viewport picking samples
   // intermediate screen pixels, so no line is carved through hidden geometry.
   function stroke(phase,point,colour=slot,action=gesture,axis){
-    if(phase==='cancel'||action!==gesture||blocked&&drawing(action))return cancelStroke();
+    if(phase==='cancel'||precision.spec||action!==gesture||blocked&&drawing(action))return cancelStroke();
     if(phase==='begin'){
       if(!valid(point))return;
       setAnchor(null);
@@ -188,14 +216,14 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
       if(phase!=='end')setDraft({point,points:start.result,tool:action});
     }
     if(phase==='end'){
-      if(start.result)commit(start.last,start.colour,action,start.result);
+      if(start.result)commit(start.last,start.colour,action,start.result,start.point);
       cancelStroke();
     }
   }
   function setSlice(next){
     if(next!==null&&(![0,1,2].includes(next?.axis)||!Number.isInteger(next.index)||
       next.index<0||next.index>=size[next.axis]))return;
-    cancelStroke();setHover(null);select([]);changeSlice(next);
+    precision.reset();setHover(null);select([]);changeSlice(next);
   }
   function setConstruction({plane,spacing,snap}){
     cancelStroke();
@@ -209,16 +237,24 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   }
   function activate(next,value=null){
     if(!actions.some(a=>a[0]===next)||blocked&&drawing(next))return;
-    cancelStroke();setTool(next);setChoice(value);
-    setHover(old=>old?.id==='keyboard'?{...old,action:resolveTool(next,value).gesture}:null);
+    precision.reset();setTool(next);setChoice(value);
+    const nextGesture=value==='cube'?'box':value==='box'?'marquee':resolveTool(next,value).gesture;
+    setHover(old=>old?.id==='keyboard'?{...old,action:nextGesture}:null);
     if(compact&&value===null)go('viewport');
   }
   function deselect(){
-    cancelStroke();setHover(null);select([]);setTool('select');setChoice(null);
+    precision.reset();setHover(null);select([]);setTool('select');setChoice(null);
   }
   const name=actions.find(a=>a[0]===active)[2];
-  const toolName=mode&&mode!=='brush'?name+' · '+toolModes[active][mode]:name;
-  return {tool:active,gesture,mode,operation,toolName,markers,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
+  const toolName=selectMode!=='single'?(selectMode==='cube'?'Cube Select':'Box Select'):
+    mode&&mode!=='brush'?name+' · '+toolModes[active][mode]:name;
+  function onMarquee(phase,points){
+    if(phase==='end'){setAnchor(null);precision.combinePoints(points);}
+    setMarquee(phase==='end'||phase==='cancel'?null:points);
+  }
+  const shared=useMemo(()=>({...markers,ghost:precision.spec?null:markers.ghost,marquee,
+    highlightSelection:!!precision.kind,transform:precision.overlay}),[markers,marquee,precision.kind,precision.overlay]);
+  return {tool:active,gesture,mode,operation,toolName,markers:shared,precision,onMarquee,marqueeCorner,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
     slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,stroke,cancelStroke,
     pivot,setPivot,flipTarget:(axis,label)=>transformTarget(settings=>flip(axis,settings),label),
     rotateTarget:(plane,turn,label)=>transformTarget(settings=>rotate(plane,turn,settings),label),
@@ -269,10 +305,12 @@ export function ToolSettings({session}){
   return <aside className="tool-options toolbox" aria-label="Tool settings">
     <div className="tool-heading">
       {actions.find(a=>a[0]===tool)[2]}
-      <small>{operation==='erase'?(selectedPoints.length?'Selection only':slice?'Slice only':'Whole model'):names[slot]}</small>
+      <small>{session.precision.kind?selectedPoints.length+' selected':
+        operation==='erase'?(session.precision.region?'Selection only':slice?'Slice only':'Whole model'):names[slot]}</small>
       <button className="tool-grid-settings" aria-label="Grid and snap" title="Grid and snap"
         onClick={()=>run('grid.settings')}><Grid3X3/><span>{construction.plane==='auto'?'Grid':construction.plane.toUpperCase()}</span></button>
     </div>
+    {session.precision.kind&&<PrecisionSettings session={session}/>}
     {mode&&<label className="option-row tool-mode">{tool==='erase'?'Mode':'Operation'}
       <select aria-label={tool==='erase'?'Erase mode':'Operation'} value={mode}
         className={operation==='erase'?'destructive':''} onChange={e=>run(tool+'.'+e.target.value)}>
@@ -286,7 +324,7 @@ export function ToolSettings({session}){
       <label>Shape<select aria-label="Brush shape" value={shape} onChange={e=>run('brush.shape',e.target.value)}>
         <option value="cube">Cube</option><option value="sphere">Sphere</option>
       </select></label>
-    </div>:<p>{markers.anchor?'Choose the opposite endpoint.':hint}</p>}
+    </div>:!session.precision.kind&&<p>{markers.anchor?'Choose the opposite endpoint.':hint}</p>}
     {drawing(tool)&&gesture!=='matching'&&<div className="option-row"><span>Mirror</span>
       {['X','Y','Z'].map((name,i)=><button key={name} aria-label={'Mirror '+name}
         disabled={axis===i} aria-pressed={axis!==i&&mirror[i]} title={axis===i?'Fixed by the slice plane':'Mirror '+name}
@@ -305,7 +343,7 @@ export function ToolSettings({session}){
       <input type="range" aria-label="Slice index" min="0" max={size[axis]-1} value={slice.index}
         onChange={e=>run('slice.set',{axis,index:+e.target.value})}/>
       <output>{slice.index}</output></label>}
-    {(selectedPoints.length>0||slice)&&<>
+    {(!session.precision.kind||tool==='select')&&(selectedPoints.length>0||slice)&&<>
       <div className="option-row transform-tools">
         <span>{selectedPoints.length?'Flip selection':'Flip slice'}</span>
         {session.flips.map(({id,label,icon:Icon,disabled,axis})=>
