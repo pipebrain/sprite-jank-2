@@ -18,6 +18,19 @@ const angles = {
   Bottom: {yaw: 0, pitch: -Math.PI/2},
 };
 const home = {...angles.Orbit, view: 'Orbit', scale: 1};
+const signedViews = [['Left','Side'], ['Front','Back'], ['Bottom','Top']];
+
+// Exact quarter turns keep orthographic faces on the pixel grid. In screen
+// coordinates +Y is down, so a positive turn is clockwise.
+const turns = n => (n % 4 + 4) % 4;
+function rotate(x, y, roll) {
+  switch (turns(roll)) {
+    case 1: return [-y,x];
+    case 2: return [-x,-y];
+    case 3: return [y,-x];
+    default: return [x,y];
+  }
+}
 
 // Lighting is confined to the preview. Palette slots in the document stay exact.
 const light = [
@@ -64,12 +77,15 @@ export function cameraPlane(camera) {
   const preset = angles[camera.view] || home;
   const {yaw = preset.yaw, pitch = preset.pitch} = camera;
   const s = Math.sin(yaw), c = Math.cos(yaw), t = Math.sin(pitch), u = Math.cos(pitch);
-  return {s,c,t,u, right:[c,s,0], down:[t*s,-t*c,-u], center:[sx/2,sy/2,22.5-3*t]};
+  const roll = Number.isInteger(camera.roll) ? turns(camera.roll) : 0;
+  const axes = [rotate(c,t*s,roll),rotate(s,-t*c,roll),rotate(0,-u,roll)];
+  return {s,c,t,u,roll, right:axes.map(a=>a[0]), down:axes.map(a=>a[1]), center:[sx/2,sy/2,22.5-3*t]};
 }
 
 // Pixels per voxel at 100% zoom. Use the same fit for the canvas and for
 // measuring each pane's available space in CSS pixels before linking.
-function compactUnit(w, h, {s,c,t,u}) {
+function compactUnit(w, h, {s,c,t,u,roll}) {
+  if (roll % 2) [w,h] = [h,w];
   const width = 30 * Math.abs(c) + 16 * Math.abs(s);
   const depth = 16 * Math.abs(c) + 30 * Math.abs(s);
   return Math.min(.92 * w / width, .87 * h / (45 * u + 16 * Math.abs(t)),
@@ -79,7 +95,7 @@ function compactUnit(w, h, {s,c,t,u}) {
 function projection(w, h, ratio, camera, compact, linkedUnit) {
   const {scale, panX = 0, panY = 0} = camera;
   const plane = cameraPlane(camera);
-  const {s,c,t,u,center} = plane;
+  const {s,c,t,u,center,roll,right,down} = plane;
   // Use a fixed framing box so edits never shift the camera.
   let unit, floor;
   if (compact) {
@@ -100,21 +116,30 @@ function projection(w, h, ratio, camera, compact, linkedUnit) {
     floor = .5 * h - clamp(.017 * h, 11 * ratio, 14 * ratio) + 21.6 * unit * u;
   }
   // Store pan in projected voxel units so zooming and resizing preserve the target.
-  const centerX = .5*w + unit * panX;
+  let centerX = .5*w + unit * panX;
+  if (roll) {
+    const [dx,dy] = rotate(0,floor-.5*h,roll);
+    centerX += dx;
+    floor = .5*h + dy;
+  }
   floor += unit * panY;
-  const axes = [[unit*c, unit*t*s], [unit*s, -unit*t*c], [0, -unit*u]];
+  const axes = right.map((x,i)=>[unit*x,unit*down[i]]);
   const facing = [s*u, -c*u, t];
-  const project = (x, y, z) => [
+  const project = roll ? (x,y,z) => [
+    centerX + unit * (right[0]*(x-sx/2) + right[1]*(y-sy/2) + right[2]*z),
+    floor + unit * (down[0]*(x-sx/2) + down[1]*(y-sy/2) + down[2]*z),
+  ] : (x, y, z) => [
     centerX + unit * (c*(x-sx/2) + s*(y-sy/2)),
     floor + unit * (t*(s*(x-sx/2) - c*(y-sy/2)) - u*z),
   ];
   function ground(x, y) {
     if (t < .04) return null;
-    const a = (x-centerX) / unit, b = (y-floor) / (t*unit);
+    const [dx,dy] = rotate(x-centerX,y-floor,-roll);
+    const a = dx / unit, b = dy / (t*unit);
     const p = [Math.floor(sx/2 + c*a + s*b), Math.floor(sy/2 + s*a - c*b), 0];
     return inside(p) ? p : null;
   }
-  return {w, h, centerX, floor, unit, s, c, t, axes, facing, project, ground};
+  return {w, h, centerX, floor, unit, s, c, t, roll, axes, facing, project, ground};
 }
 
 // Bias exact edge ties by a fraction of a millionth of a pixel so that
@@ -199,13 +224,13 @@ function footprint(cells) {
 }
 
 function floorPlane(ctx, view, shadow, grid, ratio) {
-  const {w, h, s, c, t, centerX, floor, unit} = view;
-  if (t < .01 || floor > h + unit*50*t) return;
+  const {w, h, t, centerX, floor, unit, roll, axes} = view;
+  if (t < .01 || (!roll && floor > h + unit*50*t)) return;
   ctx.save();
-  ctx.setTransform(c*unit, s*t*unit, s*unit, -c*t*unit, centerX, floor);
+  ctx.setTransform(...axes[0], ...axes[1], centerX, floor);
   ctx.globalAlpha = Math.min(1, t*8);
   if (grid) {
-    const extent = Math.max(30, .68*w/unit);
+    const extent = Math.max(30, .68*(roll % 2 ? h : w)/unit);
     const step = 2 ** Math.ceil(Math.log2(18*ratio / unit));
     const fade = ctx.createRadialGradient(0,0,0,0,0,extent);
     fade.addColorStop(0, '#b2d8ff55');
@@ -300,7 +325,7 @@ export function createViewport(canvas, onEdit, onHover, {
   const {cursor, touchAction} = canvas.style;
   const controller = new AbortController();
   const workspace = !!drawOverlays;
-  const defaults = workspace ? {...home, panX:0, panY:0} : home;
+  const defaults = workspace ? {...home, panX:0, panY:0, roll:0} : home;
   const camera = {...defaults, grid:true};
   if (workspace) camera.locked = false;
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag, linkedUnit;
@@ -433,18 +458,21 @@ export function createViewport(canvas, onEdit, onHover, {
     const pitch = Number.isFinite(next.pitch) ? clamp(next.pitch,minPitch,Math.PI/2) : base.pitch;
     const scale = Number.isFinite(next.scale) ? clamp(next.scale,.45,3.5) : camera.scale;
     const grid = typeof next.grid === 'boolean' ? next.grid : camera.grid;
-    const panX = Number.isFinite(next.panX) ? next.panX : camera.panX;
-    const panY = Number.isFinite(next.panY) ? next.panY : camera.panY;
+    const roll = workspace && Number.isInteger(next.roll) ? turns(next.roll) : camera.roll;
+    const [px,py] = roll===camera.roll ? [camera.panX,camera.panY] :
+      rotate(camera.panX,camera.panY,roll-camera.roll);
+    const panX = Number.isFinite(next.panX) ? next.panX : px;
+    const panY = Number.isFinite(next.panY) ? next.panY : py;
     const locked = typeof next.locked === 'boolean' ? next.locked : camera.locked;
     const moved = camera.yaw !== yaw || camera.pitch !== pitch || camera.scale !== scale ||
-      (workspace && (camera.panX !== panX || camera.panY !== panY));
+      (workspace && (camera.panX !== panX || camera.panY !== panY || camera.roll !== roll));
     if (!moved && camera.grid === grid && camera.view === view && (!workspace || camera.locked === locked)) {
       // Two focus points can overlap here but differ in depth in another view.
       if (notify && command) onNavigate?.(getCamera(),command);
       return;
     }
     Object.assign(camera,{yaw,pitch,scale,grid,view});
-    if (workspace) Object.assign(camera,{panX,panY,locked});
+    if (workspace) Object.assign(camera,{panX,panY,locked,roll});
     if (workspace && moved) refreshHover = true;
     request();
     if (notify) {
@@ -463,7 +491,30 @@ export function createViewport(canvas, onEdit, onHover, {
   }
   function orbitBy(dx,dy) {
     if (camera.locked || (!dx && !dy)) return;
+    if (camera.roll) [dx,dy] = rotate(dx,dy,camera.roll);
     setCamera({yaw:camera.yaw+dx*rad,pitch:camera.pitch+dy*rad,view:'Orbit'});
+  }
+  function setView(view) {
+    if (Object.hasOwn(angles,view)) setCamera({...angles[view],view,roll:0});
+  }
+  function orient(direction) {
+    if (!workspace || !Array.isArray(direction) || direction.length!==3 ||
+        !direction.every(n=>[-1,0,1].includes(n)) || !direction.some(Boolean)) return;
+    const [x,y,z] = direction;
+    if (Math.abs(x)+Math.abs(y)+Math.abs(z)===1) {
+      const axis = direction.findIndex(Boolean);
+      return setView(signedViews[axis][Number(direction[axis]>0)]);
+    }
+    setCamera({yaw:Math.atan2(x,-y),pitch:Math.atan2(z,Math.hypot(x,y)),view:'Orbit',roll:0});
+  }
+  function flip() {
+    const pair = signedViews.find(names=>names.includes(camera.view));
+    if (pair) {
+      const view = pair.find(name=>name!==camera.view);
+      setCamera({...angles[view],view});
+    } else {
+      setCamera({yaw:camera.yaw+Math.PI,pitch:-camera.pitch});
+    }
   }
   function zoom(delta, event, from = event) {
     const scale = clamp(camera.scale * 1.17 ** delta,.45,3.5);
@@ -573,7 +624,8 @@ export function createViewport(canvas, onEdit, onHover, {
     else if (drag.mode==='pan') panBy(e.clientX-drag.lastX,e.clientY-drag.lastY);
     else if (drag.mode==='zoom') zoom((drag.lastY-e.clientY)/55,drag.anchor);
     else if (drag.mode==='orbit') {
-      setCamera({yaw:drag.yaw-dx*.009,pitch:drag.pitch+dy*.007,view:'Orbit'});
+      const [x,y] = rotate(-dx*.009,dy*.007,camera.roll);
+      setCamera({yaw:drag.yaw+x,pitch:drag.pitch+y,view:'Orbit'});
     }
     drag.lastX = e.clientX;
     drag.lastY = e.clientY;
@@ -736,7 +788,10 @@ export function createViewport(canvas, onEdit, onHover, {
       refreshHover = true;
       request();
     },
-    setView(view) { if (Object.hasOwn(angles,view)) setCamera({...angles[view],view}); },
+    setView,orient,flip,
+    rollBy(n) {
+      if (workspace && Number.isInteger(n)) setCamera({roll:camera.roll+n});
+    },
     reset() { setCamera(defaults,true,{frame:true}); },
     frameScale,
     frameAll,

@@ -16,7 +16,9 @@ function readPrefs(){
 }
 export function activeView(desk){
   const visible=id=>desk.renderers.get(id)?.isVisible();
-  return [desk.hovered,desk.last,desk.api?.activePanel?.id,...desk.renderers.keys()].find(visible);
+  // Pointer hover is only for direct manipulation and ghost previews.
+  // A dock tab can obscure the chosen camera, so fall back to a visible one.
+  return [desk.selectedView,...desk.renderers.keys()].find(visible);
 }
 const editable=e=>e.target?.closest?.('input,textarea,select,[contenteditable=true],dialog,[role=menu]');
 const repeatable=id=>/^(ghost\.(?!apply|place)|view\.(pan|orbit[A-Z]|zoom)|brush\.)/.test(id);
@@ -57,7 +59,12 @@ function useGamepads(enabled,latest){
 
 export function useCommands(s,tools,paused){
   const {desk}=s;
-  const [target,setTarget]=useState(null),[initialLine,setInitialLine]=useState('');
+  const [line,setLine]=useState('');
+  const [quickFor,showQuick]=useState(null);
+  const [lineFocus,focusLine]=useState(0),[focusList,focusSearch]=useState(0);
+  const lineMode=desk.lineMode;
+  const quickOpen=lineMode==='quick'&&quickFor===desk.current;
+  useEffect(()=>{showQuick(null);},[desk.current,s.compact]);
   const [entries,writeLog]=useState([]),counter=useRef(0);
   const [prefs,setPrefs]=useState(readPrefs);
   const [message,setMessage]=useState('');
@@ -75,13 +82,41 @@ export function useCommands(s,tools,paused){
       if(confirmation)note(confirmation);
     }catch{note('Saved for this session only.');}
   }
-  function openBar(id,line=''){
-    if(id)desk.last=id;
-    setTarget(id||null);
-    setInitialLine(line);
-    s.dialog('commands');
+  function activateView(id){
+    if(desk.renderers.get(id)?.isVisible())desk.selectView(id);
   }
-  const commands=createCommands({...s,openBar},tools);
+  function setLineMode(mode){
+    showQuick(null);
+    desk.setLineMode(mode);
+  }
+  function dismissLine(){
+    showQuick(null);
+    setLine('');
+  }
+  function openBar(id,text){
+    if(id)activateView(id);
+    if(typeof text==='string')setLine(text);
+    if(desk.lineMode==='docked'){
+      const panel=desk.api?.getPanel('console')?.api;
+      // Focusing an already visible input must preserve its maximized group.
+      if(!panel?.isVisible||(desk.api.hasMaximizedGroup()&&!panel.isMaximized()))desk.setLineMode('docked');
+    }else if(desk.lineMode==='quick')showQuick(desk.current);
+    focusLine(n=>n+1);
+  }
+  function openPanel(kind){
+    if(kind==='console'){
+      setLineMode('docked');
+      focusLine(n=>n+1);
+      return;
+    }
+    if(kind==='commandList'){
+      showQuick(null);
+      focusSearch(n=>n+1);
+    }
+    if(s.compact)s.go(kind);
+    else desk.open(kind);
+  }
+  const commands=createCommands({...s,openBar,openPanel,setLineMode},tools);
   const controls=useControls(commands);
   const byId=new Map(commands.map(c=>[c.id,c]));
   function log(line,id,cmd,canReplay=true){
@@ -101,14 +136,13 @@ export function useCommands(s,tools,paused){
     if(!error&&!command.action)error='Use this gesture over a model.';
     if(!error){
       try{
-        if(command.context==='Viewport')desk.last=id;
         command.action(id,...args);
         const voxel=key.startsWith('voxel.');
         if(!command.hidden)log(formatLine(command,voxel?args.slice(0,1):args),voxel||command.context==='Viewport'?id:null,command);
         return {ok:true};
       }catch(e){error=e.message;}
     }
-    if(!paused)note(error);
+    if(!paused&&!document.activeElement?.closest('[aria-label="Command Line"]'))note(error);
     return {ok:false,error};
   }
   const run=(key,...args)=>runAt(activeView(desk),key,...args);
@@ -160,7 +194,10 @@ export function useCommands(s,tools,paused){
     }finally{setPlaying(false);}
   }
   const api={commands,controls,shortcut:id=>controls.shortcut(id),run,runAt,reason,applyAt,strokeAt,
-    entries,clearLog:()=>writeLog([]),toggleRecord,target,initialLine,openBar,...prefs,toggleStar,addMacro,removeMacro,play,playing,
+    entries,clearLog:()=>writeLog([]),toggleRecord,
+    target:activeView(desk),activateView,line,setLine,quickOpen,openBar,dismissLine,lineMode,setLineMode,lineFocus,focusList,
+    consumeLineFocus:()=>focusLine(0),consumeListFocus:()=>focusSearch(0),
+    ...prefs,toggleStar,addMacro,removeMacro,play,playing,
     stop:()=>{cancel.current=true;},message,paused:paused||playing};
   latest.current=api;
   useGamepads(controls.enabled('gamepad'),latest);
@@ -169,8 +206,14 @@ export function useCommands(s,tools,paused){
       const a=latest.current;
       if(e.defaultPrevented||e.isComposing)return;
       if(a.playing&&e.key==='Escape'){e.preventDefault();a.stop();return;}
-      if(a.paused||editable(e))return;
+      if(a.paused)return;
       const id=a.controls.resolve(keyGesture(e));
+      if(editable(e)){
+        // The discovery shortcut is also available while composing a command.
+        // Printable characters, including slash, remain regular text input.
+        if(id!=='panel.commandList'||!(e.metaKey||e.ctrlKey)||!e.target.closest('[aria-label="Command Line"]'))return;
+      }
+      if(e.key==='Escape'&&a.quickOpen){e.preventDefault();a.dismissLine();return;}
       if(!id)return;
       // Keep native focus traversal and button activation outside the canvas.
       if(e.key==='Tab'&&(!e.target.matches?.('canvas.space')||
@@ -178,9 +221,7 @@ export function useCommands(s,tools,paused){
       if(['Enter',' '].includes(e.key)&&e.target.closest?.('button,a'))return;
       e.preventDefault();
       if(e.repeat&&!repeatable(id))return;
-      const focused=document.activeElement?.closest('[data-view]')?.dataset.view;
-      const target=focused&&/^(ghost\.|view\.next)/.test(id)?focused:activeView(desk);
-      a.runAt(target,id);
+      a.runAt(activeView(desk),id);
     }
     window.addEventListener('keydown',keydown);
     return ()=>{window.removeEventListener('keydown',keydown);clearTimeout(timer.current);cancel.current=true;};

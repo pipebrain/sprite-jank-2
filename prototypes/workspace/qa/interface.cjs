@@ -33,8 +33,11 @@ async function interfaceState(browser){
   await dialog.getByText('Model snapshots',{exact:true}).waitFor();
   await click('Cancel');
   await view(/^Search commands/);
-  await page.getByRole('dialog',{name:'Omnibar'}).waitFor();
-  await page.keyboard.press('Escape');
+  await page.getByRole('region',{name:'Command List'}).waitFor();
+  await click('Close Command List');
+  await view('Customize status bar…');
+  await dialog.getByRole('checkbox',{name:'Edited voxel count'}).check();
+  await click('Apply');
   await click('File');
   const [file]=await Promise.all([page.waitForEvent('download'),menuItem(page,'Export JSON').click()]);
   assert.match(file.suggestedFilename(),/\.json$/i);
@@ -105,7 +108,7 @@ async function compactCommands(browser){
     await showPanel(page,'Alignment');
     await showPanel(page,'Command Line');
     assert.equal(await button(page,'Windows').getAttribute('aria-pressed'),'true');
-    const field=page.getByLabel('Search or type a command');
+    const field=page.getByLabel('Command input');
     await field.fill('view front');
     await field.press('Enter');
     assert.equal(await page.getByLabel('Camera angle').inputValue(),'Front');
@@ -135,32 +138,40 @@ async function migratedWindows(browser){
     await button(page,'Close '+name).click();
   await page.getByLabel('Camera angle').selectOption('Side');
   await showPanel(page,'Command Line');
-  const before=await bounds();
-  await page.addInitScript(key=>{
-    if(sessionStorage.getItem('converted'))return;
+  // Compare two restores of the same saved grid. Dockview rounds fractional
+  // sash positions on every restore, including those with no migration.
+  await page.waitForFunction(key=>{
     const data=JSON.parse(localStorage.getItem(key));
+    return data?.items.find(item=>item.id===data.active)?.tree?.panels.console;
+  },key);
+  const source=await page.evaluate(key=>localStorage.getItem(key),key);
+  await page.reload();
+  await ready(page);
+  await panel('console').waitFor();
+  const before=await bounds();
+  await page.addInitScript(({key,source})=>{
+    if(sessionStorage.getItem('converted'))return;
+    const data=JSON.parse(source);
     const item=data.items.find(item=>item.id===data.active);
     delete item.windowVersion;
     item.tree.panels.properties.title='Properties';
     item.tree.panels.palette.title='Palette';
     localStorage.setItem(key,JSON.stringify(data));
     sessionStorage.setItem('converted','yes');
-  },key);
+  },{key,source});
   await page.reload();
   await ready(page);
   await panel('console').waitFor();
-  // Dockview rounds fractional sash positions when reloading the serialized grid.
-  const after=await bounds();
-  for(const dim of ['x','y','width','height'])assert.ok(Math.abs(before[dim]-after[dim])<=2,dim);
+  assert.deepEqual(await bounds(),before);
   assert.equal(await page.getByLabel('Camera angle').inputValue(),'Side');
-  const windows={tools:['settings','cursor','ghost'],properties:['silhouettes','occupancy'],console:['commandHistory','macros']};
+  const windows={tools:['settings','cursor','ghost'],properties:['silhouettes','occupancy'],console:['commandList','commandHistory','macros']};
   for(const [id,children] of Object.entries(windows)){
     for(const child of children)assert.equal(await group(id).locator('[data-tab="'+child+'"]').count(),1,child);
   }
   assert.equal(await panel('palette').count(),1);
   assert.equal(await group('tools').locator('[data-tab=palette]').count(),0);
-  assert.equal(await page.locator('[data-tab]').count(),14);
-  for(const title of ['3D Cursor','Ghost Voxel','Tool Settings','Command History','Macros','3D Occupancy','Silhouettes']){
+  assert.equal(await page.locator('[data-tab]').count(),15);
+  for(const title of ['3D Cursor','Ghost Voxel','Tool Settings','Command List','Command History','Macros','3D Occupancy','Silhouettes']){
     await showPanel(page,title);
     await button(page,'Close '+title).click();
   }

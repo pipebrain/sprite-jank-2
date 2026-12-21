@@ -1,16 +1,57 @@
 .axis-guide-layer {
-  position:absolute; inset:0; container:axis-pane / size;
-  pointer-events:none; user-select:none;
+  position:absolute;inset:0;pointer-events:none;user-select:none;
+  container:axis-pane / size;
 }
 .axis-guide {
-  display:none; position:absolute; right:8px; top:8px;
-  width:68px; height:68px; text-anchor:middle;
-  font:700 11px -apple-system,BlinkMacSystemFont,sans-serif;
-  filter:drop-shadow(0 1px 1px #000a);
+  --scale:1;
+  --available:min(128px,26cqw,46cqh);
+  --min:76px;
+  position:absolute;pointer-events:auto;touch-action:none;opacity:var(--gizmo-opacity);
+  width:min(max(var(--min),calc(var(--available) * var(--scale))),100cqh,100cqw);aspect-ratio:1;
+  filter:drop-shadow(0 1px 2px #0009)
 }
-@container axis-pane (min-width:280px) and (min-height:190px) {
-  .axis-guide {display:block}
+.axis-guide[data-size=S] {--scale:.78}
+.axis-guide[data-size=L] {--scale:1.26}
+.axis-guide-layer[data-corner^=top] .axis-guide {top:6px}
+.axis-guide-layer[data-corner^=bottom] .axis-guide {bottom:6px}
+.axis-guide-layer[data-corner$=right] .axis-guide {right:6px}
+.axis-guide-layer[data-corner$=left] .axis-guide {left:6px}
+.world .axis-guide-layer[data-corner=top-left] ~ .reference-opacity {left:auto;right:8px}
+.axis-guide:hover,.axis-guide:focus-within {opacity:1}
+.compass {display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.compass:active {cursor:grabbing}
+.compass.locked {cursor:default}
+.compass [data-snap] {cursor:pointer;outline:none}
+.compass text {
+  pointer-events:none;text-anchor:middle;
+  font:750 10.5px -apple-system,BlinkMacSystemFont,sans-serif;
 }
-@container axis-pane (min-width:430px) and (min-height:275px) {
-  .axis-guide {width:82px; height:82px; right:12px; top:12px}
+.view-cube polygon {stroke:#17222f;stroke-width:.9;stroke-linejoin:round}
+.view-cube text {fill:#fff;paint-order:stroke;stroke:#1a2538;stroke-width:.95}
+.view-cube .cube-edge polygon {filter:brightness(.83)}
+.view-cube .cube-corner polygon {filter:brightness(.7)}
+.compass [data-snap]:is(:hover,:focus-visible) polygon {fill:#e47a39;filter:none;stroke:#ffca98}
+.axis-tip circle {stroke-width:1.4}
+.axis-tip:is(:hover,:focus-visible) circle {stroke:#fff;stroke-width:2.8}
+.workbench .axis-guide button {
+  position:absolute;display:flex;border-radius:50%;padding:0;
+  width:clamp(18px,19%,26px);aspect-ratio:1;height:auto;
+  color:#c7d4e3;background:#18212dcc;border:1px solid #9ebde03d
+}
+.axis-guide button svg {width:14px;height:14px;stroke-width:2.1}
+.axis-guide button:is(:hover,:focus-visible) {color:#ffe1c5;border-color:var(--orange);background:#503427}
+.gizmo-reset {top:0;left:0}
+.gizmo-flip {top:0;right:0}
+.gizmo-rollLeft {bottom:0;left:0}
+.gizmo-rollRight {bottom:0;right:0}
+@media (hover:hover) and (pointer:fine) {
+  /* Unpainted corners remain part of the modelling canvas until the
+     pointer reaches the cube or axes. Tab focus reveals the same actions. */
+  .axis-guide:not(:hover,:focus-within) {pointer-events:none}
+  .axis-guide:not(:hover,:focus-within) button {visibility:hidden}
+  .compass [data-snap],.axis-arms line {pointer-events:visiblePainted}
+}
+@media (pointer:coarse) {
+  .workbench .axis-guide button {min-width:24px}
+  .axis-guide {--min:98px;--available:min(128px,28cqw,46cqh)}
 }

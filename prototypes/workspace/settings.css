@@ -32,15 +32,27 @@ dialog:has(.settings-body) footer {padding:12px 18px}
 .setting-option {cursor:pointer}
 .setting-option strong,.setting-storage strong {display:block;font-size:13px;font-weight:570}
 .setting-option span span,.setting-storage p {display:block;font-size:12.5px;line-height:1.45;color:var(--soft);margin-top:4px}
-.setting-option input {
+.setting-option input[type=checkbox] {
   appearance:none;position:relative;flex:none;cursor:pointer;width:34px;height:20px;margin:0;
   background:#393f4a;border:1px solid #565f6c;border-radius:16px
 }
-.setting-option input::after {
+.setting-option input[type=checkbox]::after {
   content:"";display:block;position:absolute;background:#dce2ea;left:2px;top:2px;border-radius:50%;height:14px;width:14px
 }
-.setting-option input:checked {background:var(--orange);border-color:#ffaf78}
-.setting-option input:checked::after {background:#321b0b;left:16px}
+.setting-option input[type=checkbox]:checked {background:var(--orange);border-color:#ffaf78}
+.setting-option input[type=checkbox]:checked::after {background:#321b0b;left:16px}
+.setting-option select {
+  margin:0;padding:7px 9px;width:142px;flex:none;cursor:pointer;color:#dde4ee;background:var(--input-bg)
+}
+.setting-slider {display:flex;align-items:center;gap:8px;flex:none}
+.setting-slider input {width:120px;cursor:pointer;accent-color:var(--orange)}
+.setting-slider output {font:12px var(--mono);width:4ch;text-align:right}
+.settings-note {margin:0 0 12px;color:var(--soft);line-height:1.5}
+.settings-content[data-category=status] .setting-option {padding:11px 0}
+.settings-placements {padding:0;margin:0;min-width:0;border:0}
+.settings-placements legend {color:var(--soft);margin:0 0 14px;padding:0}
+.settings-placements input {accent-color:var(--orange);height:16px;width:16px;flex:none}
+.settings-placements label:has(:checked) strong {color:#ffb57e}
 .setting-storage {align-items:flex-start;justify-content:flex-start;gap:15px}
 .setting-storage>svg {color:var(--orange);width:20px;height:20px;flex:none}
 .setting-storage .secondary {margin-top:12px}
@@ -50,8 +62,11 @@ dialog:has(.settings-body) footer {padding:12px 18px}
 @media(max-width:810px){
   .settings-body {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .settings-body nav {border-right:0;border-bottom:1px solid var(--line);padding:9px 12px;gap:7px}
-  .settings-body nav div {display:flex;gap:4px}
+  .settings-body nav div {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
   .settings-body nav button {margin:0;padding:0;height:34px;justify-content:center;gap:5px}
+}
+@media(max-width:690px){
+  .settings-body nav div {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:600px){
   dialog:has(.settings-body) header {padding:6px 12px}
@@ -61,6 +76,10 @@ dialog:has(.settings-body) footer {padding:12px 18px}
   .settings-body nav button {font-size:12px}
   .settings-page {padding:4px 14px 12px}
   .setting-option,.setting-storage {padding:13px 0;gap:12px}
+  .setting-option:has(select) {flex-wrap:wrap}
+  .setting-option select {max-width:100%;width:124px;padding:7px 4px}
+  .setting-option:has(.setting-slider) {flex-wrap:wrap}
+  .setting-slider input {width:86px}
   .settings-heading {gap:6px}
   .settings-hint {display:none}
   .settings-warning {font-size:11px}
@@ -71,6 +90,6 @@ dialog:has(.settings-body) footer {padding:12px 18px}
   .settings-page .secondary {padding:0 7px;gap:5px}
 }
 @media(forced-colors:active){
-  .setting-option input {appearance:auto}
-  .setting-option input::after {display:none}
+  .setting-option input[type=checkbox] {appearance:auto}
+  .setting-option input[type=checkbox]::after {display:none}
 }

@@ -1,6 +1,6 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {
-  Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Crosshair,BoxSelect,Boxes,Clock3,Workflow,ScanLine,Search,
+  Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Crosshair,BoxSelect,Boxes,Clock3,Workflow,ScanLine,Search,ListChecks,
   Grid3X3,Focus,Minus,Plus,TriangleAlert,Mouse,ChevronDown,Check,Undo2,Redo2,
   PencilRuler,Lock,LockOpen,Scan,RotateCcw,Link2,SquareTerminal,Settings2,Image
 } from 'lucide-react';
@@ -10,7 +10,7 @@ import {createViewport} from './viewport.js';
 import {Alignment,Silhouettes,Occupancy} from './inspectors.jsx';
 import {drawOverlays} from './markers.js';
 import {ToolPanel,ToolSettings,Colours,CursorPanel,GhostPanel,actions} from './editing.jsx';
-import {CommandLine,CommandHistory,Macros} from './omnibar.jsx';
+import {CommandLine,CommandList,CommandHistory,Macros} from './omnibar.jsx';
 import {AxisGuide} from './axes.jsx';
 import {drawReference} from './reference-overlay.js';
 import {title} from './layout.js';
@@ -19,7 +19,7 @@ import {fitLinkedViews,navigate} from './navigation.js';
 export const Session=createContext(null);
 export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History,
   settings:Settings2,console:SquareTerminal,cursor:Crosshair,ghost:BoxSelect,silhouettes:ScanLine,
-  occupancy:Boxes,commandHistory:Clock3,macros:Workflow};
+  occupancy:Boxes,commandList:ListChecks,commandHistory:Clock3,macros:Workflow};
 
 function References(){
   const state=useContext(Session);
@@ -56,7 +56,7 @@ function Steps(){
 }
 
 const windowFor=Panel=>function Window(){return <Panel session={useContext(Session)}/>;};
-function Console(){return <div className="console-pane"><CommandLine session={useContext(Session)}/></div>;}
+function Console(){return <CommandLine session={useContext(Session)} mode="docked"/>;}
 const refAxes={Front:0,Back:0,Side:1,Left:1,Top:2,Bottom:2};
 
 function overlays(ctx,view,model,ids,ratio,markers){
@@ -67,7 +67,8 @@ function overlays(ctx,view,model,ids,ratio,markers){
 function Viewport({api:{id}}){
   const session=useContext(Session);
   const {cells,doc,slot,desk,tool,preview,markers,compact,slice}=session;
-  const run=key=>session.runAt(id,key);
+  const run=(key,...args)=>session.runAt(id,key,...args);
+  const gizmo={...session.prefs,...desk.getGizmo(id)};
   // A workspace switch can reuse the same panel ID and DOM node. configure()
   // supplies a new camera map even when the model and tools are unchanged.
   const {cameras}=desk;
@@ -87,7 +88,11 @@ function Viewport({api:{id}}){
       onStroke:(...args)=>commit.current.strokeAt(id,...args),
       onCamera:readCamera,
       onResize:()=>{if(desk.linked.includes(id))fitLinkedViews(desk);},
-      onNavigate:(next,command)=>navigate(desk,id,next,command)
+      onNavigate:(next,command)=>{
+        const changed=desk.cameras[id]?.view!==next.view;
+        navigate(desk,id,next,command);
+        if(changed)desk.publish();
+      }
     });
     desk.renderers.set(id,{...instance,syncCamera(next){
       instance.setCamera(next,false);
@@ -95,14 +100,15 @@ function Viewport({api:{id}}){
     }});
     renderer.current=instance;
     cameras[id]={...cameras[id],...instance.getCamera()};
-    // The paired compact command window can mount before its viewport registers.
-    if(compact&&desk.screen!=='viewport')desk.publish();
+    // Refresh the target selector after the canvas has acquired its dimensions.
+    desk.publish();
     if(desk.linked.includes(id))fitLinkedViews(desk);
     readCamera(instance.getCamera());
     return ()=>{
       if(desk.hovered===id)desk.hovered=null;
       preview(id,null);
       desk.renderers.delete(id);
+      desk.publish();
       instance.destroy();
       if(desk.linked.includes(id))fitLinkedViews(desk);
     };
@@ -118,9 +124,10 @@ function Viewport({api:{id}}){
     if(!session.prefs.contextMenus||e.defaultPrevented||session.controls.resolve('Mouse3')||
        e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return;
     e.preventDefault();
-    desk.last=id;
+    desk.selectView(id);
     session.popup(e,[
-      ['Search commands…',Search,()=>run('commands.open')],null,
+      ['Enter command…',SquareTerminal,()=>run('commands.open')],
+      ['Search commands…',Search,()=>run('panel.commandList')],null,
       ['Frame all',Scan,()=>run('view.frame')],['Focus on 3D cursor',Focus,()=>run('view.cursor')],
       ['Toggle grid',Grid3X3,()=>run('view.grid')],['Reset camera',RotateCcw,()=>run('view.reset')]
     ]);
@@ -129,7 +136,9 @@ function Viewport({api:{id}}){
   const [,,name]=actions.find(a=>a[0]===tool);
   return <section className="viewport" data-view={id} aria-label={title(id)}
     data-tool={tool} data-cursor={cursor.join()} data-ghost={ghost?.point.join()||''}
-    onPointerDownCapture={()=>{desk.last=id;desk.keyboardTarget=false;}} onFocusCapture={()=>{desk.last=id;}}>
+    data-command-target={session.target===id}
+    onPointerDownCapture={()=>{desk.selectView(id);desk.keyboardTarget=false;}}
+    onFocusCapture={()=>desk.selectView(id)}>
     <div className="view-tools" role="group" aria-label="View controls">
       <div className="view-selector">
         <select aria-label="Camera angle" value={camera.view||'Orbit'} onChange={e=>{run('view.'+e.target.value.toLowerCase());e.target.blur();}}>
@@ -154,7 +163,7 @@ function Viewport({api:{id}}){
       <canvas className="space" aria-label="Kestrel voxel model" ref={canvas} tabIndex="0" onContextMenu={contextMenu}
         onPointerEnter={()=>{desk.hovered=id;}} onPointerMove={()=>{desk.hovered=id;desk.keyboardTarget=false;}}
         onPointerLeave={()=>{if(desk.hovered===id)desk.hovered=null;}}/>
-      {!desk.current.hiddenAxes.includes(id)&&<AxisGuide camera={camera}/>}
+      {gizmo.gizmoVisible&&<AxisGuide camera={camera} renderer={renderer} run={run} prefs={gizmo}/>}
       {source&&!!opacity&&<label className="reference-opacity">
         <Image size={14}/><input type="range" min="5" max="100" aria-label="Reference opacity" value={opacity}
           onChange={e=>session.runAt(id,'view.reference',+e.target.value)}/>{opacity}%
@@ -175,5 +184,5 @@ export const components={
   viewport:Viewport,tools:windowFor(ToolPanel),settings:windowFor(ToolSettings),palette:windowFor(Colours),
   cursor:windowFor(CursorPanel),ghost:windowFor(GhostPanel),references:References,properties:windowFor(Alignment),
   silhouettes:windowFor(Silhouettes),occupancy:windowFor(Occupancy),history:Steps,console:Console,
-  commandHistory:windowFor(CommandHistory),macros:windowFor(Macros)
+  commandList:windowFor(CommandList),commandHistory:windowFor(CommandHistory),macros:windowFor(Macros)
 };

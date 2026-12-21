@@ -2,32 +2,46 @@
 
 Open `dist/Workspace.html` in Chromium after building. The file runs offline. This branch also builds the [original Kestrel editor](../gate1/README.md) separately.
 
-[Default workspace](evidence/desktop.png) · [Four views](evidence/four-views.png) · [Settings](evidence/settings.png) · [Omnibar](evidence/omnibar.png) · [Controls](evidence/controls.png) · [Browser results](evidence/browser.json)
+[Default workspace](evidence/desktop.png) · [Four views](evidence/four-views.png) · [Settings](evidence/settings.png) · [Quick entry](evidence/omnibar.png) · [Compact view with Command List](evidence/compact.png) · [Controls](evidence/controls.png) · [Browser results](evidence/browser.json)
 
 ## Customize the interface
+
+Choose **View → Compact interface** for shorter bars, window headers and tools. The same preference lives under **Settings → Interface → Interface density**. Comfortable is the default. Compact density preserves the current tile arrangement, including Four views. Small displays switch to a single-screen layout independently of that preference.
 
 **View** controls the status bar and optional top-bar buttons across all workspaces. The status bar starts visible. Click its storage indicator for details about what the browser saves. If storage fails while the bar is hidden, a temporary warning appears.
 
 | Optional buttons | Default | Always available from |
 |---|---|---|
 | Export JSON | Hidden | File → Export JSON |
-| Search commands | Hidden | View → Search commands… |
+| Search commands | Hidden | View → Search commands… or Window → Command List |
 | Undo and Redo | Hidden | Edit → Undo or Redo |
 
 On small screens **Menu** contains the File and Edit actions. **View** also offers fullscreen, a desktop maximize toggle and **Restore interface defaults**. Restoring those defaults leaves your workspace layouts and input settings intact.
 
-**Edit → Settings** opens a searchable dialog with Interface, Controls and Storage. On compact screens use **Menu → Settings**. **Apply** saves changes across categories. **Cancel** discards the draft. Right-click menus for workspace tabs and model canvases are off by default. Enable them in **Interface**. A custom mouse binding takes priority on a canvas.
+**View → Customize status bar…** opens **Settings → Status Bar**. The default fields are voxel count, active tool, ghost coordinates and storage state. Each can be hidden. Enable engine status, model dimensions, edited voxel count, active colour, cursor coordinates or FPS individually. FPS measures browser animation frames because the voxel renderer redraws on demand. Narrow screens allow sideways scrolling.
 
-## Find a command
+**Edit → Settings** opens a searchable dialog with Interface, Status Bar, Viewport, Commands, Controls and Storage. On compact screens use **Menu → Settings**. **Apply** saves changes across categories. **Cancel** discards the draft. Right-click menus for workspace tabs and model canvases are off by default. Enable them in **Interface**. A custom mouse binding takes priority on a canvas.
 
-Choose **View → Search commands…** or press **Ctrl/Cmd + K** or **/**. The omnibar identifies the target viewport at the top. Hover over Front before using the shortcut to target Front. A menu or dialog can take keyboard focus without redirecting that view command to a different camera.
+## Choose a command target
 
-Try typing “how do I change the brush size”. Use the arrow keys to highlight a result, **Tab** to complete its name and **Enter** to run it. Commands with required arguments show a hint. A star pins a favourite. Choose **Window → Command Line** to keep a docked console open. It starts below the desktop so the views can stay aligned.
+In Four views, click the **Front** title or camera controls. Its angle selector turns orange. Hover over **Side** and move to a tool. Press **/** and type `zoom 150`. Front zooms to 150% and Side stays at its own scale unless navigation is linked. The ghost preview still follows the pointer.
+
+Each workspace remembers its selected camera. Click a window title or canvas, use that viewport’s controls, cycle with **V**, or use the **Target viewport** selector on the Command Line. If the camera is unavailable, the editor uses a visible viewport. With all views closed, workspace and model commands remain available.
+
+## Find or enter a command
+
+- **Ctrl/Cmd + K**, **View → Search commands…** or **Window → Command List** opens an independent, searchable window. Try “how do I change the brush size”. Star favourites, select a command to use it, or click syntax or an example to insert it in the Command Line. History and Macros each have their own windows.
+- **/** or **View → Enter command…** focuses the existing Command Line, reveals its tab if hidden, or opens a temporary one-line prompt. Inside a text field **/** types a slash.
+- With input focused, use the arrow keys to select one of up to five suggestions, **Tab** to complete, **Enter** to run and **Escape** to cancel. **Up** on an empty line recalls a previous command. Use **Down** to move forward again.
+
+Use **Settings → Commands** or the **…** menu on the line to choose placement. **Quick** opens on demand and closes after success. **Anchored** places a persistent line below the editor, even with the status bar hidden. **Docked** uses a movable window that you can group or split. All three use one draft and command history. Closing the docked window returns to Quick. The desktop and small-screen layouts remember placement separately for each workspace.
 
 | Try this | Result |
 |---|---|
 | `tool add` | Activate Add in all views |
 | `brush size 3` and then `brush shape sphere` | Use a three-cell diameter sphere |
+| `view orient 1 -1 1` | Snap to the front-right-top corner |
+| `view roll right` | Rotate the selected camera 90° clockwise |
 | `cursor 16 10 24` | Set the persistent cursor in grid coordinates |
 | `mirror x on` | Reflect edits across the grid’s X midpoint |
 | `view front` and then `reference 50` | Show the registered front image at 50% opacity |
@@ -52,7 +66,7 @@ Search by command name or key. Click **+** on a command to add another binding. 
 | Keyboard | Move the ghost with arrows, change depth with Page Up/Down, press Enter to apply or P to place the cursor. V cycles cameras. Tab cycles multiple visible canvases when one has focus. Shift + Tab leaves the canvas. Alt + arrows orbits and Shift + arrows pans. |
 | Mouse | Click or drag with the active tool. In the Mouse preset, right-drag orbits and middle-drag pans. In Default, middle-drag orbits. The wheel zooms at the pointer. |
 | Touch | Tap to apply, drag to paint or use Select to orbit. A second contact cancels a pending stroke. Drag two fingers to pan or pinch to zoom. |
-| Gamepad | Opt in with the Gamepad profile or its device toggle. The left stick and D-pad move the ghost. The right stick orbits. Pad0 applies, Pad2/3 undo and redo, Pad6/7 zoom, Pad8 opens Controls and Pad9 opens the omnibar. |
+| Gamepad | Opt in with the Gamepad profile or its device toggle. The left stick and D-pad move the ghost. The right stick orbits. Pad0 applies, Pad2/3 undo and redo, Pad6/7 zoom, Pad8 opens Controls and Pad9 opens the Command Line. |
 
 The controller adapter reads browser-exposed buttons 0–16 and signed directions on axes 0–3. Other peripherals require a compatible browser input or an adapter. New actions belong in [commands.js](commands.js). Device names, gesture validation and preset bindings live in [input-profiles.js](input-profiles.js). [use-commands.js](use-commands.js) dispatches commands to the current editing session or a specific viewport. The renderer handles continuous gesture phases and picking.
 
@@ -82,7 +96,13 @@ Choose a tool in **Tools** and edit its parameters in **Tool Settings**. Pick a 
 - **[** and **]** step through 1, 3, 5 and 7 cell brushes. Choose Cube or Sphere. Combine X, Y and Z mirrors. A slice limits edits to its plane, so mirroring across its fixed axis is disabled.
 - **Eyedropper** (I) or Alt/Option-click samples a colour and activates Paint. **Fill** (G) recolours face-connected cells of the sampled colour.
 - **Box Select** (M) selects occupied voxels for painting or erasing. **Line** (L) and **Rectangle** (R) add empty cells between endpoints. Drag or choose two endpoints. Use a slice for precise depth.
-- In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Side and Top use the corresponding image, while Back, Left and Bottom show its reverse. An excluded image can still be displayed for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the XYZ guide.
+- In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Side and Top use the corresponding image, while Back, Left and Bottom show its reverse. An excluded image can still be displayed for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the navigation gizmo.
+
+## Use the navigation gizmo
+
+The default **Hybrid** combines labelled cube faces with signed XYZ axes. Drag to orbit, click a face or axis for a straight view, click an edge for a diagonal or a corner for an isometric view. Selecting the current face again switches to the opposite side. **Right** corresponds to **Side (+X)**. Hover or focus the gizmo to reveal Home, flip and 90° roll controls. They remain visible on touch screens. With the keyboard, focus a face or axis, cycle with arrows and press Enter or Space to select. Rotation lock prevents accidental orbit drags.
+
+Set visibility, style, size, corner and opacity in **Settings → Viewport**. The **…** menu on a viewport offers **Navigation gizmo settings…** for that camera. On small screens use **View**. Individual overrides survive reload. **Restore defaults** in the local dialog reconnects that camera to the global settings. Linked cameras keep their own angles and rolls.
 
 ## Navigate and arrange panels
 
@@ -92,7 +112,7 @@ Choose a tool in **Tools** and edit its parameters in **Tool Settings**. Pick a 
 - Choose **Window → New 3D Viewport** to add a camera. Drag a title into the centre of another panel to group them as tabs or drop it at an edge to split them. Drag a divider to resize. Double-click a title to maximize it and press Escape to restore.
 - Reopen closed panels from **Window**. **Window → Reset workspace** restores the active tab’s template.
 - Pin **Alignment** to a reference to keep its offset controls and mask editor available while selecting another preview. Unpin to follow the selection. **Silhouettes** compares reference masks. **3D Occupancy** compares volumes against the original model when available.
-- On phones, the top tabs switch workspaces. Use the bottom buttons for common tools and **Windows** for the full list. Command Line, Command History, Macros, 3D Cursor and Ghost Voxel keep a live model alongside them. Each workspace remembers its compact panel and single camera separately. Choose **Tools → 3D Cursor** and tap the model to place the cursor. Returning to desktop width restores the desktop arrangement and camera links.
+- On phones, the top tabs switch workspaces. Use the bottom buttons for common tools and **Windows** for the full list. Command Line, Command List, Command History, Macros, 3D Cursor and Ghost Voxel keep a live model alongside them. Each workspace remembers its compact panel and single camera separately. Choose **Tools → 3D Cursor** and tap the model to place the cursor. Returning to desktop width restores the desktop arrangement and camera links.
 
 ## What persists
 
@@ -113,4 +133,4 @@ for suite in prototypes/workspace/qa/*.cjs; do
 done
 ```
 
-The builder stages the shared editor and the workspace entry together in a temporary directory. The output under `prototypes/workspace/dist` includes the standalone file and a static site. The browser check exercises both variants in Chromium, serving the static files under a simulated subpath. Other checks cover menu defaults, settings, layout migration, storage failure, command targeting, profile imports, macros, workspace restoration, rendered scale, linked cameras, shared ghost previews, reference alignment, exported voxel edits and Undo. Touch is emulated and gamepad data is simulated. Physical devices and other browser engines still need review.
+The builder stages the shared editor and the workspace entry together in a temporary directory. The output under `prototypes/workspace/dist` includes the standalone file and a static site. The browser check exercises both variants in Chromium, serving the static files under a simulated subpath. Other checks cover menu defaults, settings, layout migration, storage failure, command targeting, profile imports, macros, workspace restoration, all three Command Line placements, view targeting, gizmo interaction, rolled voxel picking, rendered scale, linked cameras, shared ghost previews, reference alignment, exported voxel edits and Undo. Touch is emulated and gamepad data is simulated. Physical devices and other browser engines still need review.

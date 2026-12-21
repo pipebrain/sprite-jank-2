@@ -1,5 +1,7 @@
 // Only layouts and view settings belong here. The model and editing operations
 // live above the tab strip and are shared by all workspaces.
+import {viewportOverrides} from './settings.jsx';
+
 const key='spritejank.kestrel.workspaces.v2';
 const legacyKey='spritejank.kestrel.layout.v1';
 // Keep existing IDs in saved Dockview trees and user-defined bindings.
@@ -7,7 +9,7 @@ const windows={
   viewport:'3D Viewport',tools:'Tools',settings:'Tool Settings',palette:'Colour',
   cursor:'3D Cursor',ghost:'Ghost Voxel',references:'References',properties:'Alignment',
   silhouettes:'Silhouettes',occupancy:'3D Occupancy',history:'Undo History',
-  console:'Command Line',commandHistory:'Command History',macros:'Macros'
+  console:'Command Line',commandList:'Command List',commandHistory:'Command History',macros:'Macros'
 };
 export const kinds=Object.keys(windows);
 export const isView=id=>/^viewport(?:-[1-9]\d*)?$/.test(id);
@@ -21,7 +23,8 @@ export function title(id){
 }
 
 function dimensions(id){
-  if(['console','commandHistory','macros'].includes(id))return {minimumWidth:248,minimumHeight:135};
+  if(id==='console')return {minimumWidth:232,minimumHeight:70};
+  if(['commandList','commandHistory','macros'].includes(id))return {minimumWidth:248,minimumHeight:135};
   return {minimumWidth:isView(id)?218:158,minimumHeight:isView(id)?165:84};
 }
 function add(api,id,ref,direction,initial={}){
@@ -69,7 +72,8 @@ function preset(api,template){
 
 function newTab(id,template,name=templates[template]){
   return {
-    id,template,name,tree:null,windowVersion:1,screen:'viewport',pinned:null,linked:[],hiddenAxes:[],overlays:{},
+    id,template,name,tree:null,windowVersion:2,screen:'viewport',pinned:null,linked:[],gizmos:{},overlays:{},
+    target:'viewport',anchored:false,mobileLine:'quick',
     cameras:template==='quad'?{'viewport-2':{view:'Front'},'viewport-3':{view:'Side'},'viewport-4':{view:'Top'}}:{}
   };
 }
@@ -84,10 +88,10 @@ function validTree(tree){
 
 // Split legacy compound editors into ordinary inactive tabs in the same
 // rectangle. Preserve the active tab, every split size and all camera IDs.
-function separateWindows(tree){
-  const children={
+function separateWindows(tree,version=0){
+  const children=version===1?{console:['commandList']}:{
     tools:['settings','palette','cursor','ghost'],properties:['silhouettes','occupancy'],
-    console:['commandHistory','macros']
+    console:['commandList','commandHistory','macros']
   };
   function visit(node){
     if(node.type==='branch')return node.data.forEach(visit);
@@ -113,7 +117,9 @@ function readTabs(){
       !Object.hasOwn(templates,item.template))continue;
     const tab=newTab(item.id,item.template,item.name);
     if(validTree(item.tree)){
-      tab.tree=item.windowVersion?item.tree:separateWindows(item.tree);
+      tab.tree=item.windowVersion>=2?item.tree:separateWindows(item.tree,item.windowVersion);
+      if(tab.tree?.panels.console)Object.assign(tab.tree.panels.console,dimensions('console'));
+      if(isView(item.target)&&tab.tree?.panels[item.target])tab.target=item.target;
       for(const [id,camera] of Object.entries(item.cameras||{})){
         if(isView(id)&&camera&&typeof camera==='object')tab.cameras[id]=camera;
       }
@@ -121,7 +127,14 @@ function readTabs(){
     }
     if(kinds.includes(item.screen))tab.screen=item.screen;
     if([0,1,2].includes(item.pinned))tab.pinned=item.pinned;
-    if(Array.isArray(item.hiddenAxes))tab.hiddenAxes=item.hiddenAxes.filter(isView);
+    tab.anchored=item.anchored===true&&!tab.tree?.panels.console;
+    if(['quick','anchored','docked'].includes(item.mobileLine))tab.mobileLine=item.mobileLine;
+    if(tab.screen==='console')tab.mobileLine='docked';
+    for(const [id,values] of Object.entries(item.gizmos||{}))
+      if(isView(id)||id==='compact')tab.gizmos[id]=viewportOverrides(values);
+    // Older workspaces only stored the list of hidden axis guides.
+    if(Array.isArray(item.hiddenAxes))for(const id of item.hiddenAxes.filter(isView))
+      tab.gizmos[id]={gizmoVisible:false};
     for(const [view,opacity] of Object.entries(item.overlays||{})){
       if((isView(view)||view==='compact')&&Number.isInteger(opacity)&&opacity>=5&&opacity<=100)
         tab.overlays[view]=opacity;
@@ -185,15 +198,49 @@ function replacePanel(tree,source,target){
 export function createLayout(){
   const state=readTabs();
   const desk={
-    ...state,api:null,renderers:new Map(),hovered:null,last:'viewport',
+    ...state,api:null,renderers:new Map(),hovered:null,
     attached:[],publish:()=>{},timer:0,loading:false,temporary:false,
     get current(){return this.items.find(t=>t.id===this.active);},
     get pinned(){return this.current.pinned;},
     get screen(){return this.current.screen;},
+    get selectedView(){return this.api?this.current.target:'viewport';},
+    selectView(id){
+      if(!this.api||!isView(id)||this.selectedView===id||!this.api.getPanel(id))return;
+      this.current.target=id;
+      this.queue();
+      this.publish();
+    },
+    get lineMode(){
+      if(!this.api)return this.current.mobileLine;
+      return this.api.getPanel('console')?'docked':this.current.anchored?'anchored':'quick';
+    },
+    setLineMode(mode){
+      const {api,current}=this;
+      if(api){
+        current.anchored=mode==='anchored';
+        if(mode==='docked')this.open('console');
+        else api.getPanel('console')?.api.close();
+      }else{
+        current.mobileLine=mode;
+        if(mode==='docked')current.screen='console';
+        else if(current.screen==='console')current.screen='viewport';
+      }
+      this.queue();
+      this.publish();
+    },
+    getGizmo(id){
+      return this.current.gizmos[this.api?id:'compact']||{};
+    },
+    setGizmo(id,values){
+      const key=this.api?id:'compact';
+      if(Object.keys(values).length)this.current.gizmos[key]=viewportOverrides(values);
+      else delete this.current.gizmos[key];
+      this.queue();
+      this.publish();
+    },
     configure(){
       this.hovered=null;
       this.keyboardTarget=false;
-      this.last='viewport';
       this.cameras=this.api?structuredClone(this.current.cameras):{viewport:this.current.mobileCamera||{}};
       this.linked=this.api?[...this.current.linked]:[];
     },
@@ -210,8 +257,20 @@ export function createLayout(){
       this.attached=[
         api.onDidLayoutChange(()=>this.queue()),
         api.onDidActivePanelChange(panel=>{
-          if(isView(panel?.id))this.last=panel.id;
+          if(this.loading)return;
+          if(isView(panel?.id))this.selectView(panel.id);
           this.queue();
+        }),
+        api.onDidAddPanel(panel=>{
+          if(this.loading)return;
+          if(panel.id==='console')this.current.anchored=false;
+          this.publish();
+        }),
+        api.onDidRemovePanel(panel=>{
+          if(this.loading)return;
+          if(isView(panel.id)&&this.selectedView===panel.id)
+            this.current.target=api.panels.find(p=>p.id!==panel.id&&isView(p.id)&&p.api.isVisible)?.id||'viewport';
+          this.publish();
         }),
         api.onDidMaximizedGroupChange(()=>{if(!this.loading)this.publish();})
       ];
@@ -337,11 +396,16 @@ export function createLayout(){
       const {api}=this;
       if(api.hasMaximizedGroup())api.exitMaximizedGroup();
       const panel=api.getPanel(id);
-      if(panel){panel.api.setActive();return;}
-      if(['console','commandHistory','macros'].includes(id)){
-        // Full-width rows keep the quadrants balanced in Four views.
-        const peer=['console','commandHistory','macros'].map(name=>api.getPanel(name)).find(Boolean);
+      if(panel){panel.api.setActive();if(isView(id))this.selectView(id);return;}
+      if(id==='console'){
+        // A thin full-width input keeps all four camera panes aligned.
+        add(api,id,null,api.panels.length?'below':undefined,{initialHeight:74});
+        return;
+      }
+      if(['commandList','commandHistory','macros'].includes(id)){
+        const peer=['commandList','commandHistory','macros'].map(name=>api.getPanel(name)).find(Boolean);
         if(peer)add(api,id,peer,'within');
+        else if(id==='commandList')add(api,id,null,api.panels.length?'right':undefined,{initialWidth:342});
         else add(api,id,null,api.panels.length?'below':undefined,{initialHeight:Math.min(245,innerHeight*.25)});
         return;
       }
@@ -351,7 +415,7 @@ export function createLayout(){
         else add(api,id,null,api.panels.length?'left':undefined,{initialWidth:205});
         return;
       }
-      const scene=api.getPanel(this.last)||api.panels.find(p=>isView(p.id))||api.activePanel;
+      const scene=api.getPanel(this.selectedView)||api.panels.find(p=>isView(p.id))||api.activePanel;
       if(!ref&&['settings','cursor','ghost','palette'].includes(id)){
         const sibling=id==='cursor'?api.getPanel('ghost'):id==='ghost'?api.getPanel('cursor'):null;
         if(sibling){add(api,id,sibling,'within');return;}
@@ -376,8 +440,9 @@ export function createLayout(){
     newView(ref,dir='right'){
       const id=freeId(new Set(this.api.panels.map(panel=>panel.id)),'viewport',2);
       this.linked=this.linked.filter(view=>view!==id);
+      delete this.current.gizmos[id];
       this.cameras[id]={view:'Front'};
-      this.open(id,ref||this.api.getPanel(this.last),dir);
+      this.open(id,ref||this.api.getPanel(this.selectedView),dir);
     }
   };
   desk.configure();

@@ -85,7 +85,7 @@ async function check(browser) {
   await canvas.click({modifiers:['Alt']});
   assert.equal(await front.getAttribute('data-tool'),'paint','Alt-click samples the surface');
   await canvas.click({button:'right'});
-  const bar = page.getByRole('dialog',{name:'Omnibar'});
+  const bar = page.getByRole('region',{name:'Command Line'});
   assert(await bar.isHidden());
   assert(await page.getByRole('menu').isHidden());
   await button('Edit').click();
@@ -93,7 +93,7 @@ async function check(browser) {
   await page.getByRole('checkbox',{name:'Right-click menus'}).check();
   await button('Apply').click();
   await canvas.click({button:'right'});
-  await page.getByRole('menuitem',{name:/^Search commands/}).click();
+  await page.getByRole('menuitem',{name:/^Enter command/}).click();
   await bar.waitFor();
   await page.keyboard.press('Escape');
   await bar.waitFor({state:'hidden'});

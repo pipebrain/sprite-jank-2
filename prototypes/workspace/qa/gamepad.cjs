@@ -54,9 +54,12 @@ async function check(browser){
   await pulse(14);
   assert.equal(await view.getAttribute('data-ghost'),'16,10,24');
   await pulse(9);
-  await page.getByRole('dialog',{name:'Omnibar'}).waitFor();
+  const line=page.getByRole('combobox',{name:'Command input'});
+  await line.waitFor();
+  assert(await line.evaluate(el=>el===document.activeElement));
   await pulse(6);
   await page.keyboard.press('Escape');
+  await line.waitFor({state:'hidden'});
   assert.equal(await zoom.innerText(),'117%');
   await page.evaluate(()=>{pad.connected=false;});
   await pulse(6);

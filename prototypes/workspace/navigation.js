@@ -66,7 +66,7 @@ export function navigate(desk,id,next,command){
   desk.queue();
   const group=desk.linked;
   if(!group?.includes(id))return;
-  const turned=previous.yaw!==next.yaw||previous.pitch!==next.pitch;
+  const turned=previous.yaw!==next.yaw||previous.pitch!==next.pitch||previous.roll!==next.roll;
   if(turned)fitLinkedViews(desk);
 
   if(command?.frame){
@@ -77,7 +77,8 @@ export function navigate(desk,id,next,command){
     return;
   }
 
-  if(!command?.focus && previous.panX===next.panX && previous.panY===next.panY && previous.scale===next.scale){
+  const samePan=previous.panX===next.panX && previous.panY===next.panY;
+  if(!command?.focus && (turned||samePan) && previous.scale===next.scale){
     // Orbit, locks and grid toggles are local. Keep orbit centered on the
     // shared point instead of moving the other views as this one turns.
     next.target=previous.target;

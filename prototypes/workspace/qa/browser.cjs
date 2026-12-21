@@ -91,6 +91,9 @@ async function exercise(browser,offline){
   assert.equal(await groups(),7);
   await shot('desktop');
   await require('./ui.cjs').enableButtons(page);
+  await menu('View','Customize status bar…');
+  await page.getByRole('checkbox',{name:'Edited voxel count'}).check();
+  await click('Apply');
   const original=await snapshot();
   assert.equal(original.cells.length,8321);
 

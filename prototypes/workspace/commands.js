@@ -51,8 +51,9 @@ function colourArg(text){
 }
 function viewAxes(camera){
   const {right,down}=cameraPlane(camera);
-  const x=Math.abs(right[0])>=Math.abs(right[1])?0:1;
-  const y=Math.abs(down[2])>=Math.abs(down[1-x])?2:1-x;
+  const dominant=(vector,skip)=>[0,1,2].filter(index=>index!==skip)
+    .reduce((a,b)=>Math.abs(vector[a])>=Math.abs(vector[b])?a:b);
+  const x=dominant(right),y=dominant(down,x);
   const a=Math.sign(right[x]),b=Math.sign(down[y]);
   return [[x,a],[y,b],[3-x-y,((x+1)%3===y?1:-1)*a*b]];
 }
@@ -88,11 +89,19 @@ export function createCommands(s,tools){
     (target,...args)=>action(desk.renderers.get(target),target,...args),extra);
   const blocked=s.blocked?'Finish rebuilding or correct the reference alignment first.':'';
   const desktop=compact?'Available in a desktop layout.':'';
-  global('commands.open','Search commands','Open the omnibar to search or type a command.',id=>s.openBar(id),{hidden:true});
+  global('commands.open','Enter command','Focus the command line or show a temporary input.',id=>s.openBar(id),{hidden:true});
   global('settings.open','Settings','Edit · Customize the interface and controls.',()=>s.dialog('preferences'),{aliases:['preferences','settings']});
   global('controls.open','Controls','Edit → Settings → Controls · Configure input devices, profiles and shortcuts.',()=>s.dialog('controls'),{aliases:['keymap']});
   for(const [key,label] of Object.entries({status:'status bar',exportButton:'export button',searchButton:'search button',historyButtons:'undo and redo buttons'})){
     global('interface.'+key,'Toggle '+label,'View · Show or hide the '+label+'.',()=>s.updatePrefs({[key]:!s.prefs[key]}));
+  }
+  global('interface.density','Compact interface','View · Toggle compact spacing without changing the workspace layout.',
+    ()=>s.updatePrefs({density:s.prefs.density==='compact'?'comfortable':'compact'}));
+  global('interface.statusSettings','Customize status bar','View · Choose individual status indicators.',()=>s.dialog('status'));
+  global('interface.commandSettings','Command Line settings','Choose a temporary, anchored or docked command line.',()=>s.dialog('commands'));
+  for(const mode of ['anchored','docked','quick']){
+    workspace('line.'+mode,'Command Line · '+mode,'Choose how the command line appears in this workspace.',
+      ()=>s.setLineMode(mode));
   }
   global('interface.reset','Restore interface defaults','View · Reset the status bar and top bar buttons.',s.resetInterface);
   global('interface.fullscreen','Toggle fullscreen','View · Enter or exit browser fullscreen.',s.toggleFullscreen,
@@ -113,7 +122,7 @@ export function createCommands(s,tools){
     const name=title(kind).toLowerCase();
     const aliases=kind==='console'?[name,'console']:['cursor','palette'].includes(kind)?[name+' window']:[name];
     workspace('panel.'+kind,'Show '+title(kind),'Window · Open or focus '+title(kind)+'.',
-      ()=>compact?s.go(kind):desk.open(kind),{aliases:['show '+name,...aliases]});
+      ()=>s.openPanel(kind),{aliases:['show '+name,...aliases]});
   }
   workspace('view.new','New 3D Viewport','Window · Add a camera alongside the current view.',
     id=>desk.newView(desk.api.getPanel(id)),{disabled:desktop});
@@ -143,7 +152,7 @@ export function createCommands(s,tools){
   edit('brush.size','Brush size','Tool Settings · Change the size of the active brush.',(_,n)=>s.setWidth(n),
     {args:'1 | 3 | 5 | 7',parse:options(sizes),example:'brush size 3'});
   edit('brush.shape','Brush shape','Tool Settings · Choose a cube or sphere.',(_,shape)=>s.setShape(shape),
-    {args:'cube | sphere',parse:options(['cube','sphere'])});
+    {args:'cube | sphere',parse:options(['cube','sphere']),example:'brush shape sphere'});
   for(const [id,d] of [['smaller',-1],['larger',1]])
     edit('brush.'+id,'Make brush '+id,'Tool Settings · Step through brush sizes.',()=>s.setWidth(n=>Math.min(7,Math.max(1,n+2*d))));
   for(const [i,axis] of [...axes].entries()){
@@ -179,7 +188,18 @@ export function createCommands(s,tools){
     },{args:'x y z',parse:t=>[point(t)],disabled:blocked,example:'voxel '+action+' 16 10 24'});
   }
   for(const name of ['Front','Back','Side','Left','Top','Bottom','Orbit'])
-    view(name.toLowerCase(),name+' view','View · Set the camera angle in the targeted panel.',renderer=>renderer.setView(name));
+    view(name.toLowerCase(),name+' view','View · Set the camera angle in the targeted panel.',renderer=>renderer.setView(name),
+      name==='Side'?{aliases:['view right']}:undefined);
+  view('orient','Orient camera','View · Snap to an axis, edge or corner of the navigation cube.',
+    (renderer,_,direction)=>renderer.orient(direction),{args:'x y z',example:'view orient 1 -1 1',parse:text=>{
+      const direction=words(text).map(Number);
+      if(direction.length!==3||!direction.some(Boolean)||!direction.every(n=>[-1,0,1].includes(n)))
+        fail('Choose a nonzero direction with three values of −1, 0 or 1.');
+      return [direction];
+    }});
+  view('rollLeft','Roll left','View · Roll the camera 90° counterclockwise.',r=>r.rollBy(-1),{syntax:'view roll left'});
+  view('rollRight','Roll right','View · Roll the camera 90° clockwise.',r=>r.rollBy(1),{syntax:'view roll right'});
+  view('flip','Opposite view','View · Look from the opposite direction.',r=>r.flip());
   view('zoom','Zoom','View · Set the zoom percentage.',(renderer,_,value)=>renderer.setCamera({scale:value/100}),
     {syntax:'zoom',args:'45–350',example:'zoom 150',parse:t=>{
       const n=Number(t.replace(/%$/,''));
@@ -189,10 +209,9 @@ export function createCommands(s,tools){
   view('zoomIn','Zoom in','View · Move closer.',renderer=>renderer.zoom(1),{syntax:'zoom in'});
   view('zoomOut','Zoom out','View · Move further away.',renderer=>renderer.zoom(-1),{syntax:'zoom out'});
   view('grid','Toggle grid','View · Show or hide the grid.',r=>r.setGrid(!r.getCamera().grid));
-  view('axes','Toggle axes','View · Show or hide the axis guide in this viewport.',(_,id)=>{
-    const hidden=desk.current.hiddenAxes;
-    desk.current.hiddenAxes=hidden.includes(id)?hidden.filter(v=>v!==id):[...hidden,id];
-    desk.queue();desk.publish();
+  view('axes','Toggle navigation gizmo','View · Show or hide this viewport’s navigation gizmo.',(_,id)=>{
+    const local=desk.getGizmo(id);
+    desk.setGizmo(id,{...local,gizmoVisible:!(local.gizmoVisible??s.prefs.gizmoVisible)});
   });
   view('reference','Reference overlay','View · Align a reference with its axis view. Adjust the opacity.',(r,id,value)=>{
     if(r.getCamera().view==='Orbit')fail('Choose a front, side or top axis view first.');
@@ -215,8 +234,9 @@ export function createCommands(s,tools){
   view('link','Link navigation','View · Toggle shared zoom, focus and pan.',(_,id)=>toggleNavigation(desk,id),{disabled:desktop});
   view('next','Next viewport','View · Move input focus to the next visible viewport.',(_,id)=>{
     const ids=[...desk.renderers.keys()].filter(key=>desk.renderers.get(key).isVisible());
-    desk.last=ids[(ids.indexOf(id)+1)%ids.length];
-    desk.renderers.get(desk.last)?.focusCanvas();
+    const next=ids[(ids.indexOf(id)+1)%ids.length];
+    desk.selectView(next);
+    desk.renderers.get(next)?.focusCanvas();
   });
   for(const [dir,dx,dy] of [['Left',-1,0],['Right',1,0],['Up',0,-1],['Down',0,1]]){
     view('pan'+dir,'Pan '+dir.toLowerCase(),'View · Move the camera.',r=>r.panBy(20*dx,20*dy),{syntax:'pan '+dir.toLowerCase()});

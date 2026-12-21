@@ -148,7 +148,8 @@ async function check(browser) {
   await showPanel(page, '3D Cursor');
   await page.getByLabel('Brush size').selectOption('1');
 
-  // The pointer selects the camera for F/Home, never the editing tool.
+  // F and Home use the selected camera, independently of the editing tool.
+  await page.locator('[data-tab=viewport-2]').click();
   await tool('Add','add');
   await front.hover({position});
   await page.keyboard.press('f');

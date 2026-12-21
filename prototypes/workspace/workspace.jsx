@@ -2,11 +2,12 @@ import React,{useContext,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {DockviewReact} from 'dockview';
 import {
   GripVertical,Ellipsis,X,Maximize2,Minimize2,ChevronDown,Check,Columns2,Rows2,
-  PanelTop,Axis3D,RotateCcw,Box
+  PanelTop,Axis3D,RotateCcw,Box,Settings2
 } from 'lucide-react';
-import {Omnibar} from './omnibar.jsx';
-import {Settings,usePreferences,interfaceDefaults} from './settings.jsx';
-import {AppBar,Compact,StatusBar} from './interface.jsx';
+import {CommandLine} from './omnibar.jsx';
+import {Settings,usePreferences,interfaceDefaults,Options,viewportOptions} from './settings.jsx';
+import {AppBar,Compact} from './interface.jsx';
+import {StatusBar} from './status.jsx';
 import {useCommands} from './use-commands.js';
 import {launch,IconButton,Dialog} from './studio.jsx';
 import {useEditing,actions} from './editing.jsx';
@@ -21,7 +22,7 @@ const small=matchMedia('(max-width: 800px), (max-height: 455px)');
 const toggle=api=>api.isMaximized()?api.exitMaximized():api.maximize();
 
 function PanelTab({api}){
-  const {desk,popup}=useContext(Session);
+  const {desk,popup,target}=useContext(Session);
   const current=kind(api.id),Icon=icons[current];
   function types(e){
     const items=kinds.map(type=>{
@@ -31,20 +32,20 @@ function PanelTab({api}){
     });
     popup(e,items);
   }
-  return <div className="panel-header">
+  return <div className="panel-header" data-command-target={target===api.id}>
     <button className="panel-type" aria-label={'Change '+title(api.id)+' panel type'}
       title="Change panel type" aria-haspopup="menu" onClick={types} onDoubleClick={e=>e.stopPropagation()}>
       <Icon/><ChevronDown/>
     </button>
     <button className="panel-title" data-tab={api.id} title={title(api.id)+' · Drag to dock · Double-click to maximize'}
-      onDoubleClick={()=>toggle(api)} onClick={()=>api.setActive()}>
+      onDoubleClick={()=>toggle(api)} onClick={()=>{api.setActive();if(isView(api.id))desk.selectView(api.id);}}>
       <span>{title(api.id)}</span><GripVertical className="handle"/>
     </button>
   </div>;
 }
 
 function Actions({activePanel:panel,group}){
-  const {desk,popup,runAt}=useContext(Session);
+  const {desk,popup,runAt,prefs,dialog}=useContext(Session);
   if(!panel)return null;
   const {id,api}=panel;
   const max=api.isMaximized();
@@ -55,9 +56,12 @@ function Actions({activePanel:panel,group}){
   function options(e){
     const items=[];
     if(isView(id)){
+      desk.selectView(id);
       items.push(['New view to right',Columns2,()=>desk.newView(panel)],
         ['New view below',Rows2,()=>desk.newView(panel,'below')],
-        ['Toggle axes',Axis3D,()=>runAt(id,'view.axes'),false,desk.current.hiddenAxes.includes(id)?null:<Check/>]);
+        ['Toggle navigation gizmo',Axis3D,()=>runAt(id,'view.axes'),false,
+          (desk.getGizmo(id).gizmoVisible??prefs.gizmoVisible)?<Check/>:null],
+        ['Navigation gizmo settings…',Settings2,()=>dialog({gizmo:id})]);
     }
     if(group.size>1){
       items.push(['Split right',Columns2,()=>move(group,'right')],['Split below',Rows2,()=>move(group,'bottom')]);
@@ -131,7 +135,7 @@ function LayoutHelp({dismiss}){
       <h3>Workspaces</h3>
       <p>Switch tabs to change your layout. Each tab keeps its own panels, cameras and links. Add a workspace with + or duplicate the current one from its menu. Double-click a tab to rename it or drag to reorder.</p>
       <h3>Find a command</h3>
-      <p>Choose View → Search commands… Try “brush size 3”, “cursor 16 10 24” or “zoom 150”. A view command uses the camera named at the top. Use Window → Command History to save editing commands as a macro. Run saved macros from Window → Macros.</p>
+      <p>Press / to enter a command. Try “brush size 3”, “cursor 16 10 24” or “zoom 150”. Choose a camera by clicking its window or using the target selector. Hovering previews a voxel without changing the command target. Ctrl/Cmd + K opens the Command List. Use Window → Command History to save editing commands as a macro. Run saved macros from Window → Macros.</p>
       <h3>Choose your controls</h3>
       <p>Use Edit → Settings → Controls to choose a profile or combine devices. In the default profile, arrows move the ghost, Page Up and Page Down change depth, Enter applies the tool and P places the cursor. Press V to switch views.</p>
       <h3>Move or combine panels</h3>
@@ -144,11 +148,30 @@ function LayoutHelp({dismiss}){
       <p>Shift-click a voxel, choose 3D Cursor (C) or enter XYZ in Window → 3D Cursor. The orange ring stays put as the ghost follows your pointer. Select a voxel to mark it in cyan. Escape clears the selection.</p>
       <h3>Navigate each view</h3>
       <p>Drag with Select or the middle mouse button to orbit. Shift-drag to pan and scroll to zoom at the pointer. Lock rotation to pan with a normal drag. Press F to focus the hovered cell or the cursor. Home frames the model. In axis views the image button shows the corresponding reference.</p>
+      <h3>Use the navigation gizmo</h3>
+      <p>Drag to orbit or choose a face, edge, corner or axis. Choose the current face again to flip. Use the arrows to roll and the home button to reset. Set defaults in Settings → Viewport or override them in a viewport’s options.</p>
       <h3>Link views</h3>
       <p>Enable the chain button in two or more viewports to share zoom and pan while keeping their angles and grids independent.</p>
       <p>Layouts are stored in this browser when available. Export JSON to keep a snapshot of your model before reloading or closing the page.</p>
     </div>
     <footer><button className="primary" onClick={dismiss}>Done</button></footer>
+  </Dialog>;
+}
+
+function LocalGizmo({id,dismiss}){
+  const {desk,prefs}=useContext(Session);
+  const [overrides,setOverrides]=useState(()=>desk.getGizmo(id));
+  return <Dialog title="Navigation gizmo" dismiss={dismiss}>
+    <div className="gizmo-preferences">
+      <Options title={title(id)} rows={viewportOptions} prefs={{...prefs,...overrides}} reset={{}}
+        change={patch=>setOverrides(previous=>Object.keys(patch).length?{...previous,...patch}:{})}>
+        <p className="settings-note">Changes apply to this viewport. Restore defaults to follow Settings → Viewport.</p>
+      </Options>
+    </div>
+    <footer>
+      <button onClick={dismiss}>Cancel</button>
+      <button className="primary" onClick={()=>{desk.setGizmo(id,overrides);dismiss();}}>Apply</button>
+    </footer>
   </Dialog>;
 }
 
@@ -204,7 +227,8 @@ function Workspace(state){
   const system=useCommands(base,actions,!!(menu||popupType||modal));
   const session={...base,...system};
   return <Session.Provider value={session}>
-    <div className={'workbench'+(compact?' compact':'')+(prefs.status?'':' no-status')} aria-busy={busy}>
+    <div className={'workbench'+(compact?' compact':'')+(prefs.status?'':' no-status')}
+      data-density={prefs.density} data-line-mode={system.lineMode} aria-busy={busy}>
       <AppBar/>
       <WorkspaceTabs/>
       {compact?<Compact key={desk.active}/>:<div className="desktop">
@@ -212,12 +236,17 @@ function Workspace(state){
           singleTabMode="fullwidth" rightHeaderActionsComponent={Actions} watermarkComponent={Empty}
           disableFloatingGroups onReady={({api})=>desk.attach(api)}/>
       </div>}
+      <div className="line-slot">
+        {system.lineMode==='anchored'&&<CommandLine session={session} mode="anchored"/>}
+        {system.quickOpen&&<div className="quick-entry"><CommandLine session={session} mode="quick"/></div>}
+      </div>
       <StatusBar/>
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}
-      {popupType==='commands'&&<Omnibar session={session}/>}
-      {['preferences','controls','storage'].includes(popupType)&&
+      {popupType?.gizmo&&<LocalGizmo id={popupType.gizmo} dismiss={dismiss}/>}
+      {['preferences','controls','storage','status','commands','viewport'].includes(popupType)&&
         <Settings controls={system.controls} commands={system.commands} prefs={prefs} updatePrefs={updatePrefs}
+          commandMode={system.lineMode} setCommandMode={system.setLineMode}
           temporary={temporary||desk.temporary} initial={popupType==='preferences'?'interface':popupType} dismiss={dismiss}/>}
       {(warning||system.message||system.playing)&&<div className="command-notice" role="status">
         {system.playing?<button onClick={system.stop}>Stop macro</button>:warning||system.message}

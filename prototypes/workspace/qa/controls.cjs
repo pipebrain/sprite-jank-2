@@ -33,6 +33,8 @@ async function check(browser){
   });
   await page.goto(url);
   await open();
+  assert.deepEqual(await dialog.getByRole('navigation',{name:'Settings categories'}).getByRole('button')
+    .allTextContents(),['Interface','Status Bar','Viewport','Commands','Controls','Storage']);
   assert.equal(await option('Status bar').isChecked(),true);
   for(const label of ['Export button','Search button','Undo and redo buttons','Right-click menus'])
     assert.equal(await option(label).isChecked(),false);

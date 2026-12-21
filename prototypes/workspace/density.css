@@ -1,0 +1,49 @@
+/* Density is a user preference. The .compact class independently selects
+   the single-screen layout on small devices. */
+.workbench[data-density=compact] {
+  --appbar-height:32px;--tabs-height:27px;--action-icon:14px
+}
+.workbench[data-density=compact]:not(.no-status) {--status-height:20px}
+.workbench[data-density=compact] .desktop .dockview-theme-dark {--dv-tabs-and-actions-container-height:24px}
+.workbench[data-density] :is(.appbar .icon,.tool-grid button,.view-tools .icon) svg {
+  width:var(--action-icon,18px);height:var(--action-icon,18px)
+}
+.workbench[data-density=compact] .appbar {padding:0 8px;gap:1px}
+.workbench[data-density=compact] .appbar .brand {gap:5px;font-size:15px;margin-right:9px}
+.workbench[data-density=compact] .appbar .brand svg {width:21px;height:23px}
+.workbench[data-density=compact] .appbar button {height:25px;font-size:12px}
+.workbench[data-density=compact] .appbar nav button {padding:0 7px}
+.workbench[data-density=compact] .appbar .icon {width:25px}
+.workbench[data-density=compact] .appbar .primary {margin-left:4px;padding:0 8px}
+.workbench[data-density=compact] .appbar .project {font-size:12px}
+.workbench[data-density=compact] .workspace-strip {padding:0 7px 0 3px}
+.workbench[data-density=compact] .workspace-strip .icon {height:24px;width:24px}
+.workbench[data-density=compact] .workspace-entry [role=tab] {padding:0 7px;font-size:11.5px;gap:5px}
+.workbench[data-density=compact] .desktop {padding:2px}
+.workbench[data-density=compact] .panel-type {width:27px;height:21px;margin:0 1px 0 2px}
+.workbench[data-density=compact] .panel-type svg:first-child {width:14px;height:14px}
+.workbench[data-density=compact] .desktop .dv-tab .panel-title {font-size:11.5px;padding:0 4px 0 1px;gap:5px}
+.workbench[data-density=compact] .panel-actions {padding:0 2px;gap:0}
+.workbench[data-density=compact] .panel-actions .icon {width:21px;height:21px}
+.workbench[data-density=compact] .panel-actions .icon svg {width:14px;height:14px}
+.workbench[data-density=compact] .viewport {grid-template-rows:30px minmax(0,1fr) 23px}
+.workbench[data-density=compact] .view-tools,.workbench[data-density=compact] .view-footer {gap:1px;padding:0 4px}
+.workbench[data-density=compact] .view-tools .icon {height:24px;max-width:24px}
+.workbench[data-density=compact] .view-selector select {height:24px;font-size:11.5px}
+.workbench[data-density=compact] .view-selector svg {top:5px}
+.workbench[data-density=compact] .view-footer .icon {height:20px;width:21px}
+.workbench[data-density=compact] .view-footer,.workbench[data-density=compact] .status {font-size:10.5px}
+.workbench[data-density=compact] .status-fields>span:not(:first-child) {padding-left:8px}
+.workbench[data-density=compact] .status-fields>span {padding-right:8px}
+.workbench[data-density=compact] .desktop .toolbox {padding:5px 7px;gap:4px}
+.workbench[data-density=compact] .desktop .tool-grid {gap:2px}
+.workbench[data-density=compact] .desktop .tool-grid button {max-height:29px;font-size:11.5px}
+.workbench[data-density=compact] .desktop .step-list button {padding:5px 7px}
+.workbench[data-density=compact] .desktop .refs {padding:7px;gap:6px}
+.workbench[data-density=compact] .desktop .inspector section {padding:9px 11px}
+.workbench[data-density=compact] .popup button {height:28px;font-size:12px}
+/* Keep touch targets reachable in the single-screen layout. */
+.workbench.compact[data-density=compact] {--appbar-height:39px;--tabs-height:33px}
+.workbench.compact[data-density=compact] .appbar button {height:30px}
+.workbench.compact[data-density=compact] .workspace-strip .icon {width:29px;height:29px}
+.workbench.compact[data-density=compact] .popup button {height:34px}
