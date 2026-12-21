@@ -20,7 +20,8 @@ async function check(browser){
   await page.goto((pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href)+'#kestrel');
   await enableButtons(page);
   await page.getByRole('tab',{name:'Four views',exact:true}).click();
-  const front=page.locator('[data-view=viewport-2] canvas');
+  const view=page.locator('[data-view=viewport-2]');
+  const front=view.locator('canvas');
   await front.waitFor();
   const original=await snapshot();
   async function undo(){
@@ -47,6 +48,16 @@ async function check(browser){
   const painted=await snapshot();
   assert(painted.edits.length>=6 && painted.edits.every(c=>c[3]===10));
   await undo();
+  // Locking the camera must leave the same continuous brush path and history.
+  await view.getByRole('button',{name:'Lock rotation'}).click();
+  await drag(.06,0);
+  const locked=await snapshot();
+  assert.equal(locked.edits.length,painted.edits.length,'Rotation lock swallowed the paint stroke');
+  assert.deepEqual(locked.edits,painted.edits);
+  assert.equal(await view.getByLabel('Camera angle').inputValue(),'Front');
+  assert.match(await view.locator('.view-footer').innerText(),/Drag to edit/);
+  await undo();
+  // Keep the lock on for box selection and shape drags below.
   await click('Fill');
   await front.click();
   const filled=await snapshot();

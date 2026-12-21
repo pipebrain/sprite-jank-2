@@ -265,7 +265,7 @@ export function createCommands(s,tools){
     if(!Number.isInteger(n)||n<5||n>100)fail('Use a percentage from 5 to 100 or off.');
     return [n];
   }});
-  view('lock','Lock rotation','View · Toggle rotation lock for drag to pan.',r=>r.setCamera({locked:!r.getCamera().locked}));
+  view('lock','Lock rotation','View · Pan with orbit drags while keeping editing strokes active.',r=>r.setCamera({locked:!r.getCamera().locked}));
   view('focus','Focus','View · Focus on the highlighted voxel or cursor.',r=>r.focus());
   view('cursor','Focus on 3D cursor','View · Centre this camera on the 3D cursor.',r=>r.focus(s.markers.cursor));
   view('frame','Frame all','View · Fit the entire model.',r=>r.frameAll(),{aliases:['home']});

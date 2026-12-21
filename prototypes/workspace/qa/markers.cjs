@@ -161,10 +161,11 @@ async function check(browser) {
   assert.equal(await views.Front.locator('output').innerText(),'100%');
   await views.Front.getByRole('button',{name:'Lock rotation'}).click();
   await front.hover({position});
-  await page.mouse.down();
+  // A locked orbit gesture pans while the primary button stays bound to Add.
+  await page.mouse.down({button:'middle'});
   const rect=await front.boundingBox();
   await page.mouse.move(rect.x+position.x+33,rect.y+position.y+20,{steps:5});
-  await page.mouse.up();
+  await page.mouse.up({button:'middle'});
   await page.mouse.move(4,4);
   const panned=await pixels();
   assert.notEqual(panned.Front,baseline.Front);

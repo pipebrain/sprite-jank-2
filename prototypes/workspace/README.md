@@ -148,7 +148,7 @@ Set visibility, style, size, corner and opacity in **Settings → Viewport**. Th
 
 ## Navigate and arrange panels
 
-- With the default controls, drag with Select or the middle button to orbit. Shift-drag or Space-drag pans. Scroll to zoom at the pointer. Rotation lock makes a normal drag pan. Use the angle menu to jump to any of the six axis views. Each camera keeps its own angle, pan, zoom, lock and grid.
+- With the default controls, drag with Select or the middle mouse button to orbit. With rotation locked, those drags pan. Left-drag still paints, adds, erases, draws shapes or box-selects with the active tool. Shift-drag or Space-drag pans. Scroll to zoom at the pointer. Use the angle menu to jump to any of the six axis views. Each camera keeps its own angle, pan, zoom, lock and grid.
 - Press **F** to focus the hovered cell or the cursor if there is no target. The focus button always targets the 3D cursor. Press **Home** to frame the model while preserving orientation.
 - To synchronize cameras, click the chain in **Front**, then **Right** and **Top**. The first view sets the zoom percentage and centre. All linked views use the same pixels per voxel, sized to fit the tightest visible panel at 100%. Panning across X in Front also moves Top. Panning along Z moves Right. Focus and framing apply to the linked group. Angles, rotation locks and grids stay independent. Leave Orbit unlinked to inspect the whole model, or add it to the same group. Click a chain again to return that view to its own scale.
 - Choose **Window → New 3D Viewport** to add a camera. Drag a title into the centre of another panel to group them as tabs or drop it at an edge to split them. Drag a divider to resize. Double-click a title to maximize it and press Escape to restore.

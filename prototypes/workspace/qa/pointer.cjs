@@ -66,11 +66,12 @@ async function check(browser) {
   assert(await pixels()!==initial,'Two fingers must pan without editing');
   assert.equal(await zoom.innerText(),'100%');
   await button('Frame all',front).click();
+  await button('Lock rotation',front).click();
   await touch('touchStart',[x-21,y]);
   await touch('touchMove',[x+21,y]);
   await touch('touchEnd');
   const erased = await model();
-  assert(erased.cells.length<original.cells.length-4,'One finger must paint the whole stroke');
+  assert(erased.cells.length<original.cells.length-4,'One finger must erase the whole stroke with rotation locked');
   await button('Undo').click();
   assert.deepEqual(await model(),original);
 
@@ -81,6 +82,7 @@ async function check(browser) {
   await page.keyboard.up('Space');
   assert(await pixels()!==initial,'Space-drag must pan');
   assert.equal(await angle.inputValue(),'Front');
+  await button('Unlock rotation',front).click();
   await button('Frame all',front).click();
   await canvas.click({modifiers:['Alt']});
   assert.equal(await front.getAttribute('data-tool'),'paint','Alt-click samples the surface');

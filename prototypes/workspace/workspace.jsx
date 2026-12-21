@@ -160,7 +160,7 @@ function LayoutHelp({dismiss}){
       <h3>Place the 3D cursor</h3>
       <p>Shift-click a voxel, choose 3D Cursor (C) or enter XYZ in Window → 3D Cursor. The orange ring stays put as the ghost follows your pointer. Select a voxel to mark it in cyan. Escape clears the selection.</p>
       <h3>Navigate each view</h3>
-      <p>Drag with Select or the middle mouse button to orbit. Shift-drag to pan and scroll to zoom at the pointer. Lock rotation to pan with a normal drag. Press F to focus the hovered cell or the cursor. Home frames the model. In axis views the image button shows the corresponding reference.</p>
+      <p>Drag with Select or the middle mouse button to orbit. With rotation locked, these drags pan and drawing tools still edit. Shift-drag to pan and scroll to zoom at the pointer. Press F to focus the hovered cell or the cursor. Home frames the model. In axis views the image button shows the corresponding reference.</p>
       <h3>Use the navigation gizmo</h3>
       <p>Drag to orbit or choose a face, edge, corner or axis. Choose the current face again to flip. Use the arrows to roll and the home button to reset. Set defaults in Settings → Viewport or override them in a viewport’s options.</p>
       <h3>Link views</h3>

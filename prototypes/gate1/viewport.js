@@ -335,6 +335,7 @@ function layerPlane(view,{axis,index}) {
 
 const shapes = new Set(['line','rectangle','box']);
 const brushes = new Set(['add','erase','paint']);
+export const isStrokeTool = action => brushes.has(action) || shapes.has(action);
 const places = action => action === 'add' || action === 'line' || action === 'rectangle';
 
 function highlight(ctx, view, hit, color, tool, ratio) {
@@ -745,10 +746,12 @@ export function createViewport(canvas, onEdit, onHover, {
     }
     if (!touch) canvas.setPointerCapture(e.pointerId);
     const action = actionFor(command);
-    let mode = 'orbit';
+    // Rotation lock changes the orbit fallback. Explicit gestures and tool
+    // strokes keep their bindings even when the camera cannot rotate.
+    let mode = camera.locked ? 'pan' : 'orbit';
     if (command==='pointer.zoom') mode = 'zoom';
-    else if (command==='pointer.pan' || command==='pointer.cursor' || camera.locked) mode = 'pan';
-    else if (command==='pointer.apply' && onStroke && (shapes.has(action)||brushes.has(action))) mode = 'stroke';
+    else if (command==='pointer.pan' || command==='pointer.cursor') mode = 'pan';
+    else if (command==='pointer.apply' && onStroke && isStrokeTool(action)) mode = 'stroke';
     drag = {id:e.pointerId, action, mode, slot:action==='erase'?0:slot,
       x:e.clientX, y:e.clientY, lastX:e.clientX, lastY:e.clientY, yaw:camera.yaw, pitch:camera.pitch,
       anchor:e, start:mode==='stroke'?pick(e,action):null};

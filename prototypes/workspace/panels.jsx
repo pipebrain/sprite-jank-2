@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import {ReferenceList,IconButton} from './studio.jsx';
 import {palette} from './generated.js';
-import {createViewport} from './viewport.js';
+import {createViewport,isStrokeTool} from './viewport.js';
 import {Alignment,Silhouettes,Occupancy} from './inspectors.jsx';
 import {drawOverlays} from './markers.js';
 import {ToolPanel,ToolSettings,Colours,CursorPanel,GhostPanel,actions} from './editing.jsx';
@@ -143,6 +143,7 @@ function SceneViewport({api:{id}}){
   }
   const {ghost,cursor}=markers;
   const [,,name]=actions.find(a=>a[0]===tool);
+  const dragHint=isStrokeTool(tool)?'Drag to edit':camera.locked?'Drag to pan':'Drag to orbit';
   return <section className="viewport" data-view={id} aria-label={title(id)}
     data-tool={tool} data-cursor={cursor.join()} data-ghost={ghost?.point.join()||''}
     data-command-target={session.target===id}
@@ -182,7 +183,7 @@ function SceneViewport({api:{id}}){
     </div>
     <div className="view-footer">
       <span className={ghost?.invalid?'invalid':''}>{ghost?<><Box size={13}/>{ghost.point.map((n,i)=>'XYZ'[i]+' '+n).join('  ')}</>:
-        <><Mouse size={14}/>{name} · {slice?'XYZ'[slice.axis]+' '+slice.index:camera.locked?'Drag to pan':['select','cursor','eyedropper','fill'].includes(tool)?'Drag to orbit':'Drag to edit'}</>}</span>
+        <><Mouse size={14}/>{name} · {slice?'XYZ'[slice.axis]+' '+slice.index:dragHint}</>}</span>
       <IconButton icon={Minus} label="Zoom out" onClick={()=>run('view.zoomOut')}/>
       <output aria-label="Zoom">{Math.round((camera.scale||1)*100)}%</output>
       <IconButton icon={Plus} label="Zoom in" onClick={()=>run('view.zoomIn')}/>
