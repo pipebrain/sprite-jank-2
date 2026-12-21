@@ -57,7 +57,7 @@ export function StatusBar(){
     <div className="status-fields">
       {prefs.statusEngine&&!doc.blocked&&<span data-field="engine"><i/>{busy?'Rebuilding…':'WASM ready'}</span>}
       {prefs.statusDimensions&&<span className="grid-size" data-field="dimensions">{size.join(' × ')}</span>}
-      {prefs.statusVoxels&&<span data-testid="count" data-field="voxels">{cells.length.toLocaleString('en-US')} voxels</span>}
+      {prefs.statusVoxels&&<span data-testid="count" data-field="voxels">{cells.length.toLocaleString('en-US')} {cells.length===1?'voxel':'voxels'}</span>}
       {prefs.statusEdits&&<span className="edits" data-field="edits">{doc.edits.size} edited</span>}
       {prefs.statusTool&&<span className="workspace-tool" data-field="tool">{actions.find(a=>a[0]===tool)?.[2]}</span>}
       {prefs.statusColour&&<span data-field="colour" title={palette[slot]}>

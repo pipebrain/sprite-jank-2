@@ -7,12 +7,16 @@ import {cameraPlane} from './viewport.js';
 import {toggleNavigation} from './navigation.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
-  Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut
+  Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
+  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2
 } from 'lucide-react';
 
 const axes='xyz',sizes=[1,3,5,7];
+export const cameraLabels={Front:'Front (−Y)',Back:'Back (+Y)',Side:'Right (+X)',Left:'Left (−X)',Top:'Top (+Z)',Bottom:'Bottom (−Z)',Orbit:'Orbit'};
 const icons={Global:Command,Workspace:PanelsTopLeft,Viewport:Box,Editing:SlidersHorizontal,Pointer:MousePointer2,
   'history.undo':Undo2,'history.redo':Redo2,'controls.open':Settings2,'cursor.set':Crosshair,
+  'file.new':FilePlus2,'file.open':FolderOpen,'file.save':Save,'file.saveAs':SaveAll,'file.recent':Clock3,
+  'file.cube':Box,'edit.clear':Trash2,'grid.settings':Grid3X3,
   'colour.set':Palette,'panel.console':SquareTerminal,'help.open':BookOpen,'view.grid':Grid3X3,
   'view.link':Link2,'view.reference':Image,'view.frame':Scan,'view.zoomIn':ZoomIn,'view.zoomOut':ZoomOut};
 const fail=message=>{throw Error(message);};
@@ -20,7 +24,7 @@ const words=text=>text.trim().split(/[\s,]+/).filter(Boolean);
 function point(text){
   const p=words(text).map(Number);
   if(p.length!==3||!p.every(Number.isInteger)||!inside(p))
-    fail('Use whole grid coordinates. X 0–31, Y 0–19, Z 0–47.');
+    fail('Use whole grid coordinates. '+size.map((n,i)=>'XYZ'[i]+' 0–'+(n-1)).join(', ')+'.');
   return p;
 }
 function stringArg(text){
@@ -40,7 +44,7 @@ function sliceArg(text){
   const [letter,n,...extra]=words(text.toLowerCase());
   const axis=axes.indexOf(letter),index=Number(n);
   if(axis<0||letter.length!==1||extra.length||!Number.isInteger(index)||index<0||index>=size[axis])
-    fail('Enter an axis and a grid index, for example Z 24, or off.');
+    fail('Enter an axis and a grid index, for example Z '+Math.floor(size[2]/2)+', or off.');
   return [{axis,index}];
 }
 function colourArg(text){
@@ -89,6 +93,9 @@ export function createCommands(s,tools){
     (target,...args)=>action(desk.renderers.get(target),target,...args),extra);
   const blocked=s.blocked?'Finish rebuilding or correct the reference alignment first.':'';
   const desktop=compact?'Available in a desktop layout.':'';
+  const centre=size.map(n=>Math.floor(n/2)).join(' ');
+  const busy=s.busy?'Finish the current operation first.':'';
+  const references=s.doc.refs.length?'':'Import a reference image first.';
   global('commands.open','Enter command','Focus the command line or show a temporary input.',id=>s.openBar(id),{hidden:true});
   global('settings.open','Settings','Edit · Customize the interface and controls.',()=>s.dialog('preferences'),{aliases:['preferences','settings']});
   global('controls.open','Controls','Edit → Settings → Controls · Configure input devices, profiles and shortcuts.',()=>s.dialog('controls'),{aliases:['keymap']});
@@ -111,10 +118,25 @@ export function createCommands(s,tools){
     {disabled:desktop||(!desk.api?.activePanel?'Choose a window first.':'')});
   global('history.undo','Undo','Edit · Undo the last model change.',()=>s.historyStep('undo'),{aliases:['undo'],disabled:s.busy||!s.stack.past.length?'Nothing to undo.':''});
   global('history.redo','Redo','Edit · Redo the last model change.',()=>s.historyStep('redo'),{aliases:['redo'],disabled:s.busy||!s.stack.future.length?'Nothing to redo.':''});
-  global('file.import','Import PNG','File · Use an image as a reconstruction reference.',()=>s.show('import'),{disabled:s.busy?'Rebuilding…':''});
+  for(const [id,label,description] of [
+    ['file.new','New','File · Create a voxel project.'],
+    ['file.open','Open','File · Open a saved project from a file.'],
+    ['file.save','Save','File · Save the current project.'],
+    ['file.saveAs','Save As','File · Save a separate copy of the project.'],
+    ['file.recent','Open Recent','File · Open a recent project.'],
+    ['file.cube','SJ2 Cube','File · Examples · Open the orange cube.'],
+    ['file.clean','Kestrel','File · Examples · Open the original Kestrel example.'],
+    ['file.shift','Reference Alignment','Help · Tutorials · Load the Kestrel alignment exercise.'],
+    ['edit.clear','Clear Scene','Edit · Remove all voxels from the scene.']
+  ]){
+    global(id,label,description,()=>s.fileAction(id),{disabled:busy,aliases:[label.toLowerCase()],
+      ...(id==='file.saveAs'?{syntax:'file save as'}:{})});
+  }
+  global('grid.settings','Grid and snap','View · Set the construction plane, grid spacing and snap step.',
+    ()=>s.dialog('grid'),{aliases:['grid and snap','grid snap']});
+  global('file.import','Import Reference Image (PNG)','File · Import a PNG reference image.',
+    ()=>s.show('import'),{disabled:busy,aliases:['import png']});
   global('file.export','Export JSON','File · Download a snapshot of your model.',()=>s.exportModel(),{disabled:blocked});
-  global('file.clean','Restore clean example','File · Rebuild the original Kestrel example.',()=>s.loadExample(false),{disabled:s.busy?'Rebuilding…':''});
-  global('file.shift','Try shifted side','File · Load the alignment exercise.',()=>s.loadExample(true),{disabled:s.busy?'Rebuilding…':''});
   global('help.open','Reconstruction guide','Help · Learn how mask alignment works.',()=>s.show('help'),{aliases:['help']});
   global('help.layout','Arrange panels','Help · Learn docking, workspaces, tools and navigation.',()=>s.dialog('guide'));
   for(const kind of kinds){
@@ -162,9 +184,9 @@ export function createCommands(s,tools){
   }
   edit('mirror.clear','Clear mirror axes','Tool Settings · Disable symmetry.',()=>s.setMirror([false,false,false]));
   edit('slice.set','Slice plane','Tool Settings · Limit editing to one grid plane or turn slicing off.',(_,slice)=>s.setSlice(slice),
-    {syntax:'slice',args:'axis index | off',parse:sliceArg,example:'slice z 24'});
+    {syntax:'slice',args:'axis index | off',parse:sliceArg,example:'slice z '+Math.floor(size[2]/2)});
   edit('cursor.set','Place 3D cursor','3D Cursor · Set a fixed position in every view.',(_,xyz)=>s.place(xyz),
-    {syntax:'cursor',args:'x y z',parse:t=>[point(t)],example:'cursor 16 10 24'});
+    {syntax:'cursor',args:'x y z',parse:t=>[point(t)],example:'cursor '+centre});
   edit('cursor.center','Centre cursor','Tools · Return the cursor to the grid centre.',()=>s.place(size.map(n=>Math.floor(n/2))));
   edit('cursor.selection','Move cursor to selection','Tools · Place the cursor on the selected cell.',()=>s.place(s.markers.selection),
     {disabled:!s.markers.selection?'Select a cell first.':''});
@@ -175,7 +197,7 @@ export function createCommands(s,tools){
     else{s.cancelStroke();s.deselect();}
   },{aliases:['cancel']});
   edit('selection.box','Select box','Select the cells between two grid coordinates.',(_,a,b)=>s.selectBox(a,b),
-    {syntax:'select box',args:'x y z x y z',example:'select box 0 0 0 16 16 24',parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
+    {syntax:'select box',args:'x y z x y z',example:'select box 0 0 0 '+centre,parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
   for(const mode of ['paint','erase']){
     const label=mode==='paint'?'Paint':'Erase';
     edit('selection.'+mode,label+' selection',label+' the selected cells.',()=>mode==='paint'?s.paintSelection():s.eraseSelection(),
@@ -185,11 +207,12 @@ export function createCommands(s,tools){
     edit('voxel.'+action,'Voxel '+action,'Apply '+action+' at an exact grid position.',(_,xyz,axis)=>{
       if(s.tool!==action)fail('Activate '+action+' first.');
       s.apply(xyz,s.slot,action,axis);
-    },{args:'x y z',parse:t=>[point(t)],disabled:blocked,example:'voxel '+action+' 16 10 24'});
+    },{args:'x y z',parse:t=>[point(t)],disabled:blocked,example:'voxel '+action+' '+centre});
   }
-  for(const name of ['Front','Back','Side','Left','Top','Bottom','Orbit'])
-    view(name.toLowerCase(),name+' view','View · Set the camera angle in the targeted panel.',renderer=>renderer.setView(name),
-      name==='Side'?{aliases:['view right']}:undefined);
+  for(const [name,label] of Object.entries(cameraLabels)){
+    view(name.toLowerCase(),label,'View · Set the camera angle in the targeted panel.',renderer=>renderer.setView(name),
+      name==='Side'?{syntax:'view right',aliases:['view side']}:undefined);
+  }
   view('orient','Orient camera','View · Snap to an axis, edge or corner of the navigation cube.',
     (renderer,_,direction)=>renderer.orient(direction),{args:'x y z',example:'view orient 1 -1 1',parse:text=>{
       const direction=words(text).map(Number);
@@ -214,13 +237,16 @@ export function createCommands(s,tools){
     desk.setGizmo(id,{...local,gizmoVisible:!(local.gizmoVisible??s.prefs.gizmoVisible)});
   });
   view('reference','Reference overlay','View · Align a reference with its axis view. Adjust the opacity.',(r,id,value)=>{
-    if(r.getCamera().view==='Orbit')fail('Choose a front, side or top axis view first.');
+    const angle=r.getCamera().view;
+    if(angle==='Orbit')fail('Choose an axis view first.');
+    const ref={Front:0,Back:0,Side:1,Left:1,Top:2,Bottom:2}[angle];
+    if(!s.doc.example&&!s.doc.refs[ref]?.enabled)fail('Import or enable the matching reference first.');
     const key=compact?'compact':id;
     const layers=desk.current.overlays;
     if(value==='off'||(value===undefined&&layers[key]))delete layers[key];
     else layers[key]=value??50;
     desk.queue();desk.publish();
-  },{syntax:'reference',args:'[5–100 | off]',defaults:true,example:'reference 50',parse:text=>{
+  },{syntax:'reference',args:'[5–100 | off]',defaults:true,example:'reference 50',disabled:references,parse:text=>{
     if(text.toLowerCase()==='off')return ['off'];
     const n=Number(text.replace(/%$/,''));
     if(!Number.isInteger(n)||n<5||n>100)fail('Use a percentage from 5 to 100 or off.');

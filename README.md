@@ -1,6 +1,6 @@
 # SpriteJank 2.0
 
-**Branch preview** — [Try the dockable workspace](prototypes/workspace/README.md) · [See two views of one model](prototypes/workspace/evidence/two-views.png)
+**Branch preview** — [Try the dockable workspace with new, save and open](prototypes/workspace/README.md) · [Preview the first voxel in four views](prototypes/workspace/evidence/first-voxel.png)
 
 **[Open Kestrel in your browser](https://pipebrain.github.io/sprite-jank-2/)** · [Download the offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) · [MIT license](LICENSE)
 

@@ -2,7 +2,7 @@ import {cameraPlane} from './viewport.js';
 
 // Store one point in grid coordinates, including the depth that a single
 // orthographic pane can't show. Each pane projects it through its own axes.
-const origin=cameraPlane({view:'Front'}).center;
+const origin=()=>cameraPlane({view:'Front'}).center;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
 function panTo({center,right,down},target){
@@ -10,7 +10,7 @@ function panTo({center,right,down},target){
   return {panX:dot(right,offset),panY:dot(down,offset)};
 }
 
-function aim(camera,previous=origin){
+function aim(camera,previous=origin()){
   const plane=cameraPlane(camera);
   const {panX,panY}=panTo(plane,previous);
   const dx=panX-(camera.panX||0),dy=panY-(camera.panY||0);
@@ -87,6 +87,6 @@ export function navigate(desk,id,next,command){
     }
     return;
   }
-  next.target=command?.focus?command.focus.map(n=>n+.5):aim(next,previous.target||origin);
+  next.target=command?.focus?command.focus.map(n=>n+.5):aim(next,previous.target||origin());
   for(const peer of group)if(peer!==id)synchronize(desk,peer,next.scale,next.target);
 }

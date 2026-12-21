@@ -211,7 +211,9 @@ export function useCommands(s,tools,paused){
       if(editable(e)){
         // The discovery shortcut is also available while composing a command.
         // Printable characters, including slash, remain regular text input.
-        if(id!=='panel.commandList'||!(e.metaKey||e.ctrlKey)||!e.target.closest('[aria-label="Command Line"]'))return;
+        const discovery=id==='panel.commandList'&&e.target.closest('[aria-label="Command Line"]');
+        const project=['file.new','file.open','file.save','file.saveAs'].includes(id);
+        if(!(e.metaKey||e.ctrlKey)||(!discovery&&!project))return;
       }
       if(e.key==='Escape'&&a.quickOpen){e.preventDefault();a.dismissLine();return;}
       if(!id)return;

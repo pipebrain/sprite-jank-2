@@ -13,7 +13,7 @@ async function check(browser){
     window.pad={connected:true,buttons:Array.from({length:17},()=>({pressed:false})),axes:[0,0,0,0]};
     Object.defineProperty(navigator,'getGamepads',{value:()=>[window.pad,null]});
   });
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await page.goto((pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href)+'#kestrel');
   const view=page.locator('[data-view=viewport]');
   const zoom=view.locator('output');
   const button=name=>page.getByRole('button',{name,exact:true});

@@ -54,7 +54,7 @@ async function check(browser){
     await wait();
     assert.deepEqual(await all.evaluateAll((views,key)=>views.map(v=>v.dataset[key]),key),Array(4).fill(expected));
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await page.goto((pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href)+'#kestrel');
   await button('Edit').click();
   await page.getByRole('menuitem',{name:/^Settings/}).click();
   await button('Status Bar',settings).click();

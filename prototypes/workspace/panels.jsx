@@ -14,6 +14,7 @@ import {CommandLine,CommandList,CommandHistory,Macros} from './omnibar.jsx';
 import {AxisGuide} from './axes.jsx';
 import {drawReference} from './reference-overlay.js';
 import {title} from './layout.js';
+import {cameraLabels} from './commands.js';
 import {fitLinkedViews,navigate} from './navigation.js';
 
 export const Session=createContext(null);
@@ -24,7 +25,7 @@ export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:
 function References(){
   const state=useContext(Session);
   return <aside className="refs">
-    <ReferenceList {...state}/>
+    {state.doc.refs.length?<ReferenceList {...state}/>:<p className="project-empty">No reference images. Import a PNG to use as a guide.</p>}
     <button className="secondary import" onClick={()=>state.run('file.import')} disabled={state.busy}><Upload/>Import PNG</button>
   </aside>;
 }
@@ -64,7 +65,12 @@ function overlays(ctx,view,model,ids,ratio,markers){
   drawOverlays(ctx,view,model,ids,ratio,markers);
 }
 
-function Viewport({api:{id}}){
+function Viewport(props){
+  const {documentId}=useContext(Session);
+  return <SceneViewport key={documentId} {...props}/>;
+}
+
+function SceneViewport({api:{id}}){
   const session=useContext(Session);
   const {cells,doc,slot,desk,tool,preview,markers,compact,slice}=session;
   const run=(key,...args)=>session.runAt(id,key,...args);
@@ -75,7 +81,8 @@ function Viewport({api:{id}}){
   const canvas=useRef(),renderer=useRef(),commit=useRef();
   const [camera,readCamera]=useState(()=>cameras[id]||{});
   const refIndex=refAxes[camera.view],opacity=desk.current.overlays[compact?'compact':id];
-  const source=doc.refs[refIndex];
+  const ref=doc.refs[refIndex];
+  const source=doc.example||ref?.enabled?ref:null;
   const linked=!!desk.linked?.includes(id);
   commit.current=session;
   useEffect(()=>{
@@ -114,6 +121,7 @@ function Viewport({api:{id}}){
     };
   },[id,desk,cameras,preview]);
   useEffect(()=>{renderer.current.setCells(cells,palette);},[id,cameras,cells]);
+  useEffect(()=>{renderer.current.setConstruction(session.construction);},[id,cameras,session.construction]);
   useEffect(()=>{renderer.current.setSlice(slice);},[id,cameras,slice]);
   useEffect(()=>{renderer.current.setTool(tool,slot);},[id,cameras,tool,slot]);
   useEffect(()=>{
@@ -142,8 +150,9 @@ function Viewport({api:{id}}){
     <div className="view-tools" role="group" aria-label="View controls">
       <div className="view-selector">
         <select aria-label="Camera angle" value={camera.view||'Orbit'} onChange={e=>{run('view.'+e.target.value.toLowerCase());e.target.blur();}}>
-          <option value="Orbit">Orbit</option><option>Front</option><option>Back</option>
-          <option value="Side">Side (+X)</option><option>Left</option><option>Top</option><option>Bottom</option>
+          <option value="Orbit">Orbit</option>
+          {Object.entries(cameraLabels).filter(([name])=>name!=='Orbit').map(([name,label])=>
+            <option key={name} value={name}>{label}</option>)}
         </select><ChevronDown size={13}/>
       </div>
       {source&&<IconButton label={opacity?'Hide reference overlay':'Show reference overlay'} icon={Image}
@@ -160,7 +169,7 @@ function Viewport({api:{id}}){
       <IconButton label="Reset camera" icon={RotateCcw} onClick={()=>run('view.reset')}/>
     </div>
     <div className="world">
-      <canvas className="space" aria-label="Kestrel voxel model" ref={canvas} tabIndex="0" onContextMenu={contextMenu}
+      <canvas className="space" aria-label={session.projectName+' voxel model'} ref={canvas} tabIndex="0" onContextMenu={contextMenu}
         onPointerEnter={()=>{desk.hovered=id;}} onPointerMove={()=>{desk.hovered=id;desk.keyboardTarget=false;}}
         onPointerLeave={()=>{if(desk.hovered===id)desk.hovered=null;}}/>
       {gizmo.gizmoVisible&&<AxisGuide camera={camera} renderer={renderer} run={run} prefs={gizmo}/>}

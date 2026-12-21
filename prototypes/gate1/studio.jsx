@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, Mouse, ChevronRight, TriangleAlert, Check, Focus, ScanLine, Info, FileImage,
 } from 'lucide-react';
 import {palette, names, notices, truth, references} from './generated.js';
-import {measurements, rebuild, example, history, editCells, materialize, views, rgba, size} from './model.js';
+import {measurements, rebuild, example, history, editCells, materialize, views, rgba, size, exampleSize, configureGrid} from './model.js';
 import {startEngine,decodeExamples,decodePNG} from './runtime.js';
 import {createViewport} from './viewport.js';
 import './style.css';
@@ -53,8 +53,8 @@ function Bitmap({slots,view,marked,className='',...props}) {
   return <canvas ref={ref} width={view.width} height={view.height} className={'bitmap '+className}
     style={{aspectRatio:view.width+'/'+view.height}} {...props}/>;
 }
-function Palette({slot,choose}) {
-  return <div className="palette" aria-label="Kestrel palette">
+function Palette({slot,choose,label='Kestrel palette'}) {
+  return <div className="palette" aria-label={label}>
     {palette.slice(1).map((color,i)=><button key={i} style={{backgroundColor:color}}
       title={names[i+1]+' · '+color} aria-label={'Use '+names[i+1]} aria-pressed={slot===i+1}
       onClick={()=>choose(i+1)}/>)}
@@ -63,8 +63,8 @@ function Palette({slot,choose}) {
 function Dialog({title,dismiss,children}) {
   const ref=useRef();
   useEffect(()=>{const el=ref.current;el.showModal();return ()=>el.close();},[]);
-  return <dialog ref={ref} onCancel={e=>{e.preventDefault();dismiss();}} aria-label={title}>
-    <header><h2>{title}</h2><IconButton icon={X} label="Close" onClick={dismiss}/></header>
+  return <dialog ref={ref} onCancel={e=>{e.preventDefault();dismiss?.();}} aria-label={title}>
+    <header><h2>{title}</h2>{dismiss&&<IconButton icon={X} label="Close" onClick={dismiss}/>}</header>
     {children}
   </dialog>;
 }
@@ -118,7 +118,7 @@ function Importer({initial,dismiss,apply}) {
       <label>Assign view<select value={index} disabled={reading} onChange={e=>{setIndex(+e.target.value);setError('');}}>
         {views.map((v,i)=><option key={i} value={i}>{v.label} · {v.width} × {v.height} px</option>)}
       </select></label>
-      <p>Choose a transparent PNG up to {view.width} × {view.height} pixels and 1 MB. Each pixel represents one voxel. Colours snap to the Kestrel palette. Alpha below 128 is empty.</p>
+      <p>Choose a transparent PNG up to {view.width} × {view.height} pixels and 1 MB. Each pixel represents one voxel. Colours snap to the project palette. Alpha below 128 is empty.</p>
       <label className="fileButton"><Upload size={18}/>Choose PNG
         <input type="file" accept="image/png" disabled={reading} onChange={async e=>{
           const file=e.target.files[0]; if(!file)return;
@@ -137,12 +137,12 @@ function Help({dismiss,workspace}) {
       <h3>Start with three silhouettes</h3>
       <p>Kestrel faces −Y. Front, side (+X) and top (+Z) intersect in a 32 × 20 × 48 grid. Each voxel takes its closest visible surface colour. Ties favour the first enabled view.</p>
       <h3>Correct a reference</h3>
-      <p>Try the shifted side example. Raise X to move right or Y to move down. Pink marks missing pixels and cyan marks excess. Edit a mask or hide a view to relax the intersection. Changes rebuild automatically and keep voxel edits at their coordinates.</p>
+      <p>{workspace?'Open Help → Tutorials → Reference Alignment.':'Try the shifted side example.'} Raise X to move right or Y to move down. Pink marks missing pixels and cyan marks excess. Edit a mask or hide a view to relax the intersection. Changes rebuild automatically and keep voxel edits at their coordinates.</p>
       <h3>Edit the model</h3>
       <p>Drag to orbit and scroll to zoom. {workspace?'Use 1–4 for Select, Add, Erase and Paint. Shift-click to place the shared 3D cursor. Shift-drag to pan.':'Keys 1–4 select orbit, add, erase or paint.'} Click a face to edit. Use ⌘/Ctrl Z to undo, Shift Z with the same modifier to redo. History keeps 64 steps in this session.</p>
       <h3>Read the scores</h3>
       <p>IoU divides overlap by the union. Silhouettes compare visible coverage, including missing pixels outside the grid. 3D occupancy compares filled cells to the hidden original, regardless of colour. Imported PNGs disable this comparison.</p>
-      <p>Export saves a JSON snapshot of the inputs, current cells and scores. Changes stay in memory until you close the page.</p>
+      <p>Export saves a JSON snapshot of the inputs, current cells and scores. {workspace?'Use File → Save for a complete editable project.':'Changes stay in memory until you close the page.'}</p>
     </div>
     <footer><button onClick={()=>save('NOTICES.txt',notices,'text/plain')}>Notices</button><button className="primary" onClick={dismiss}>Done</button></footer>
   </Dialog>;
@@ -180,7 +180,7 @@ function Inspect(props){
   </>;
 }
 
-export function AlignmentSection({active,source,update,show,heading}){
+export function AlignmentSection({active,source,update,show,heading,exampleImage=true}){
   const view=views[active];
   return (
     <section className="alignment">
@@ -194,8 +194,8 @@ export function AlignmentSection({active,source,update,show,heading}){
       </div>
       <div className="maskactions">
         <button className="secondary" onClick={()=>show('mask')}><Pencil/>Edit mask</button>
-        <button className="secondary" title={'Download original '+view.label.toLowerCase()+' example PNG'}
-          aria-label={'Download '+view.label+' example PNG'} onClick={()=>save('kestrel-'+view.label.toLowerCase()+'.png',references[active])}><FileImage/></button>
+        {exampleImage&&<button className="secondary" title={'Download original '+view.label.toLowerCase()+' example PNG'}
+          aria-label={'Download '+view.label+' example PNG'} onClick={()=>save('kestrel-'+view.label.toLowerCase()+'.png',references[active])}><FileImage/></button>}
       </div>
       {source.filename&&<div className="filename" title={source.filename}>{source.filename}</div>}
     </section>
@@ -297,25 +297,52 @@ export function ReferenceList({doc,active,report,pick,update,loadExample,busy}){
               <span className="dimensions">{view.width} × {view.height}</span>
             </button>
             <IconButton icon={ref.enabled?Eye:EyeOff} label={(ref.enabled?'Exclude ':'Include ')+view.label}
-              disabled={ref.enabled && enabled<=2} onClick={()=>{pick(i);update({enabled:!ref.enabled},i);}}/>
+              disabled={!!(loadExample||doc.example) && ref.enabled && enabled<=2} onClick={()=>{pick(i);update({enabled:!ref.enabled},i);}}/>
           </div>;
         })}
       </div>
-      <button className="secondary example" disabled={busy} onClick={()=>loadExample(!shifted)}>
+      {loadExample&&<><button className="secondary example" disabled={busy} onClick={()=>loadExample(!shifted)}>
         {shifted?<RotateCcw/>:<FlaskConical/>}{shifted?'Restore clean example':'Try shifted side'}</button>
       {!shifted && (doc.refs.some(r=>r.custom||r.modified||r.x||r.y||!r.enabled)||doc.edits.size>0) &&
-        <button className="reset" onClick={()=>loadExample(false)}>Reset example</button>}
+        <button className="reset" onClick={()=>loadExample(false)}>Reset example</button>}</>}
   </>;
+}
+
+const originalColours={palette:[...palette],names:[...names]};
+function activate(doc){
+  configureGrid(doc.size,!!doc.example);
+  palette.splice(0,palette.length,...doc.palette);
+  names.splice(0,names.length,...doc.names);
+}
+async function kestrel(pristine,solve,shift=false){
+  const model=await rebuild(null,example(pristine,shift),solve,false,exampleSize);
+  return {...model,...originalColours,size:[...exampleSize],name:shift?'Reference Alignment':'Kestrel',
+    label:shift?'Open alignment tutorial':'Open Kestrel',example:shift?'shifted':'kestrel'};
 }
 
 function Studio({initial,pristine,solve,Workspace}) {
   const [stack,dispatch]=useReducer(history,{past:[],present:initial,future:[]});
   const doc=stack.present;
+  const [documentId,advance]=useReducer(n=>n+1,0);
+  function replaceDocument(next){
+    activate(next);
+    dispatch({type:'replaceDocument',doc:next});
+    advance();
+    pick(next.example==='shifted'?1:0);
+    setSlot(8);
+    setError('');
+  }
+  function clearScene(){
+    dispatch(d=>({...d,example:null,refs:[],base:[],edits:new Map(),blocked:false,label:'Clear scene'}));
+    pick(0);
+    setError('');
+  }
+  const makeExample=shift=>kestrel(pristine,solve,shift);
   const [active,pick]=useState(0), [slot,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
   const [expanded,expand]=useState(false), [modal,show]=useState(null), [error,setError]=useState('');
   const [busy,setBusy]=useState(false), busyRef=useRef(false);
   const cells=useMemo(()=>materialize(doc),[doc]);
-  const truthCells=useMemo(readTruth,[]);
+  const truthCells=useMemo(()=>!Workspace||doc.example?readTruth():null,[doc.example]);
   const report=useMemo(()=>measurements(cells,doc.refs,truthCells),[cells,doc.refs,truthCells]);
   const source=doc.refs[active];
   const [maskIndex,setMaskIndex]=useState(0);
@@ -327,7 +354,7 @@ function Studio({initial,pristine,solve,Workspace}) {
     busyRef.current=true;setBusy(true);setError('');
     try {
       const next=await rebuild(doc,refs,solve,reset);
-      dispatch({...next,label:label || (refs.some(r=>r.shifted)?'Load shifted example':'Restore example')});
+      dispatch({...doc,...next,label:label || (refs.some(r=>r.shifted)?'Load shifted example':'Restore example')});
     }
     catch(err){setError(err.message);}
     finally {busyRef.current=false;setBusy(false);}
@@ -335,7 +362,15 @@ function Studio({initial,pristine,solve,Workspace}) {
   function update(changes,index=active){
     const action=changes.custom?'Import':changes.slots?'Edit mask for':
       'enabled' in changes?(changes.enabled?'Include':'Exclude'):'Align';
-    return build(doc.refs.map((r,i)=>i===index?{...r,...changes}:r),false,action+' '+views[index].label);
+    const label=action+' '+views[index].label;
+    const refs=doc.refs.length?doc.refs:views.map(({width,height})=>({
+      width,height,x:0,y:0,enabled:false,slots:new Uint8Array(width*height)
+    }));
+    const next=refs.map((r,i)=>i===index?{...r,...changes}:r);
+    // A reference added to a hand-built model is a guide, never an implicit
+    // request to reconstruct or replace the author's voxels.
+    if(Workspace&&!doc.example)dispatch({...doc,refs:next,label});
+    else return build(next,false,label);
   }
   function loadExample(shift) {
     pick(shift?1:0);selectTool('orbit');build(example(pristine,shift),true);
@@ -350,10 +385,11 @@ function Studio({initial,pristine,solve,Workspace}) {
       return next===d?d:{...next,label:label+' '+count+' · '+xyz.join(', ')};
     });
   }
-  function exportModel(){
+  function exportModel(name=doc.name||'Kestrel'){
     const masks=report.masks.map(({projected,target,...metrics},i)=>({view:views[i].view,...metrics}));
     const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots)}));
-    save('Kestrel.json',JSON.stringify({version:1,name:'Kestrel',size,palette,names,refs,cells,
+    save(name+'.json',JSON.stringify({version:1,name,size,palette,names,refs,cells,
+      example:Workspace?doc.example:undefined,
       edits:[...doc.edits.values()],metrics:{masks,volume:report.volume}},null,0)+'\n');
   }
   useEffect(()=>{
@@ -374,7 +410,7 @@ function Studio({initial,pristine,solve,Workspace}) {
     return ()=>window.removeEventListener('keydown',keyboard);
   },[modal,doc.blocked]);
   return <>
-    {Workspace ? <Workspace {...{stack,doc,cells,report,busy,active,pick,update,loadExample,slot,setSlot,
+    {Workspace ? <Workspace {...{stack,doc,cells,report,busy,active,pick,update,documentId,replaceDocument,clearScene,makeExample,slot,setSlot,
       edit,historyStep,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
     <header className="topbar">
       <div className="brand"><Logo/>SpriteJank</div>
@@ -384,7 +420,7 @@ function Studio({initial,pristine,solve,Workspace}) {
         <IconButton icon={Redo2} label="Redo" disabled={!stack.future.length||busy} onClick={()=>historyStep('redo')}/>
         <span className="sep"/>
         <IconButton icon={CircleHelp} label="Help" onClick={()=>show('help')}/>
-        <button className="primary" onClick={exportModel} disabled={doc.blocked||busy} title="Export JSON snapshot"><Download/>Export<span> JSON</span></button>
+        <button className="primary" onClick={()=>exportModel()} disabled={doc.blocked||busy} title="Export JSON snapshot"><Download/>Export<span> JSON</span></button>
       </nav>
     </header>
     <aside className="refs">
@@ -415,14 +451,15 @@ function Studio({initial,pristine,solve,Workspace}) {
 
 export {Logo, IconButton, Dialog, Palette, Inspect, tools, toolHelp, save};
 
-export function launch(Workspace){
+export function launch(Workspace,starter){
   const root=createRoot(document.getElementById('root'));
-  root.render(<div className="loading"><Logo/>Reconstructing Kestrel…</div>);
+  root.render(<div className="loading"><Logo/>{Workspace?'Opening workspace…':'Reconstructing Kestrel…'}</div>);
   async function start(){
     const engine=startEngine();
     const [pristine]=await Promise.all([decodeExamples(),engine.ready]);
-    const initial=await rebuild(null,example(pristine),engine.solve);
+    const initial=starter?.()||await kestrel(pristine,engine.solve);
+    if(Workspace)activate(initial);
     root.render(<Studio initial={initial} pristine={pristine} solve={engine.solve} Workspace={Workspace}/>);
   }
-  start().catch(err=>root.render(<div className="loading" role="alert">Could not start Kestrel. {err.message}</div>));
+  start().catch(err=>root.render(<div className="loading" role="alert">Could not start SpriteJank. {err.message}</div>));
 }

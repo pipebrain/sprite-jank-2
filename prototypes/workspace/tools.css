@@ -21,6 +21,13 @@
 .tool-heading .icon svg {width:15px}
 .tool-heading .icon:first-of-type,.tool-heading small {margin-left:auto}
 .tool-heading small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool-grid-settings {
+  height:23px;padding:0 5px;gap:4px;color:#d4dce6;background:#262c35;
+  border:1px solid var(--line);font-size:11px;flex:none
+}
+.tool-grid-settings svg {width:13px;height:13px}
+.tool-grid-settings:hover {border-color:var(--orange)}
+@container (max-width:190px){.tool-grid-settings span {display:none}}
 
 .tool-options {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start

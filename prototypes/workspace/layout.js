@@ -109,7 +109,7 @@ function separateWindows(tree,version=0){
   try{visit(tree.grid.root);return tree;}catch{return null;}
 }
 const validName=name=>typeof name==='string'&&name.trim().length>0&&name.length<=32;
-function readTabs(){
+function readTabs(initial){
   const data=read(key);
   const items=[];
   for(const item of Array.isArray(data?.items)?data.items:[]){
@@ -148,7 +148,7 @@ function readTabs(){
   // Keep the old entries intact. Import their exact panel trees and cameras
   // on first launch, including a separately saved version with the same name.
   for(const id of ['layout','reconstruction','quad'])items.push(newTab(id,id));
-  let active='reconstruction';
+  let active=initial;
   for(const suffix of ['','.saved']){
     const old=read(legacyKey+suffix);
     if(!validName(old?.name)||!validTree(old.tree))continue;
@@ -195,8 +195,8 @@ function replacePanel(tree,source,target){
   }
 }
 
-export function createLayout(){
-  const state=readTabs();
+export function createLayout(initial='layout'){
+  const state=readTabs(initial);
   const desk={
     ...state,api:null,renderers:new Map(),hovered:null,
     attached:[],publish:()=>{},timer:0,loading:false,temporary:false,
@@ -237,6 +237,18 @@ export function createLayout(){
       else delete this.current.gizmos[key];
       this.queue();
       this.publish();
+    },
+    frameDocument(){
+      // Pan is expressed in the old project's voxel units. Preserve each
+      // orientation and its local settings while fitting the new lattice.
+      const frame=camera=>{if(camera)Object.assign(camera,{scale:1,panX:0,panY:0});};
+      for(const tab of this.items){
+        Object.values(tab.cameras).forEach(frame);
+        frame(tab.mobileCamera);
+      }
+      Object.values(this.cameras).forEach(frame);
+      this.keyboardTarget=false;
+      this.queue();
     },
     configure(){
       this.hovered=null;

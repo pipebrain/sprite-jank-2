@@ -1,10 +1,22 @@
 // Grid coordinates are integers. Image space is top-left, y down. +Z is up.
-export const size = [32, 20, 48];
-export const views = [
-  {view:'front', label:'Front', width:32, height:48, ray:([x,y,z]) => [x,47-z,y]},
-  {view:'left',  label:'Side',  width:20, height:48, ray:([x,y,z]) => [y,47-z,31-x]},
-  {view:'top',   label:'Top',   width:32, height:20, ray:([x,y,z]) => [x,19-y,47-z]},
-];
+export const exampleSize=Object.freeze([32,20,48]);
+export const size=[...exampleSize];
+function projections([sx,sy,sz]) {
+  return [
+    {view:'front', label:'Front', width:sx, height:sz, ray:([x,y,z]) => [x,sz-1-z,y]},
+    {view:'left',  label:'Side',  width:sy, height:sz, ray:([x,y,z]) => [y,sz-1-z,sx-1-x]},
+    {view:'top',   label:'Top',   width:sx, height:sy, ray:([x,y,z]) => [x,sy-1-y,sz-1-z]},
+  ];
+}
+export const views=projections(size);
+// One active document per editor. Keep references held by the viewport and
+// tools stable. A pending file or example must never alter this active grid.
+export let exampleFraming=true;
+export function configureGrid(dimensions,example=false) {
+  exampleFraming=example;
+  size.splice(0,3,...dimensions);
+  views.splice(0,3,...projections(dimensions));
+}
 export const key = ([x,y,z]) => x + size[0] * (y + z*size[1]);
 export const inside = p => p.length >= 3 && size.every((n,i) => Number.isInteger(p[i]) && p[i]>=0 && p[i]<n);
 const alphabet = '.123456789ABC';
@@ -62,19 +74,20 @@ export function example(pristine, shifted=false) {
   const refs = pristine.map(r=>({...r,slots:r.slots.slice(),x:0,y:0,enabled:true}));
   if (shifted) {
     const r=refs[1];
-    const {slots,clipped} = registered({...r,y:-3},views[1]);
+    const {slots,clipped} = registered({...r,y:-3},projections(exampleSize)[1]);
     if (clipped) throw Error('Shifted example needs three empty rows above the antenna.');
     refs[1]={...r,slots,shifted:true};
   }
   return refs;
 }
 
-export function requestFor(refs) {
+export function requestFor(refs,dimensions=size) {
+  const planes=projections(dimensions);
   const inputs = [];
   refs.forEach((ref,i) => {
     if (!ref.enabled) return;
-    const {view,width,height}=views[i];
-    const {slots}=registered(ref,views[i]);
+    const {view,width,height}=planes[i];
+    const {slots}=registered(ref,planes[i]);
     const legend = {};
     const rows = Array.from({length:height},(_,v)=>{
       let row = '';
@@ -88,7 +101,7 @@ export function requestFor(refs) {
     inputs.push({view,rows,legend});
   });
   if (inputs.length<2) throw Error('Keep at least two references enabled.');
-  return {size,origin:[0,0,0],cellsPerPixel:1,coverage:0.5,views:inputs};
+  return {size:[...dimensions],origin:[0,0,0],cellsPerPixel:1,coverage:0.5,views:inputs};
 }
 
 // The truth model is used only for evaluation, never in the worker request or edit path.
@@ -151,8 +164,8 @@ export function editCells(doc,points,slot) {
   return edits===doc.edits?doc:{...doc,edits};
 }
 
-export async function rebuild(previous,refs,solve,reset=false) {
-  const input=requestFor(refs);
+export async function rebuild(previous,refs,solve,reset=false,dimensions=size) {
+  const input=requestFor(refs,dimensions);
   let cells=[];
   if (input.views.every(v=>Object.keys(v.legend).length)) {
     const result=await solve(input);
@@ -169,6 +182,7 @@ export async function rebuild(previous,refs,solve,reset=false) {
 }
 
 export function history(state,action) {
+  if(action?.type==='replaceDocument')return {past:[],present:action.doc,future:[]};
   const {past,present,future}=state;
   if (action==='undo') return past.length ? {past:past.slice(0,-1),present:past.at(-1),future:[present,...future]} : state;
   if (action==='redo') return future.length ? {past:[...past,present],present:future[0],future:future.slice(1)} : state;

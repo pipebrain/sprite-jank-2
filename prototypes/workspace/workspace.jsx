@@ -2,7 +2,7 @@ import React,{useContext,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {DockviewReact} from 'dockview';
 import {
   GripVertical,Ellipsis,X,Maximize2,Minimize2,ChevronDown,Check,Columns2,Rows2,
-  PanelTop,Axis3D,RotateCcw,Box,Settings2
+  PanelTop,Axis3D,RotateCcw,Box,Settings2,ChevronLeft,ChevronRight
 } from 'lucide-react';
 import {CommandLine} from './omnibar.jsx';
 import {Settings,usePreferences,interfaceDefaults,Options,viewportOptions} from './settings.jsx';
@@ -16,6 +16,8 @@ import {WorkspaceTabs,WorkspaceDialog} from './tabs.jsx';
 import {createLayout,isView,kind,kinds,title} from './layout.js';
 import 'dockview/dist/styles/dockview.css';
 import './workspace.css';
+import {useProjects,starter} from './projects.jsx';
+import {GridSettings} from './grid-settings.jsx';
 
 const theme={name:'Kestrel',className:'dockview-theme-dark',gap:4};
 const small=matchMedia('(max-width: 800px), (max-height: 455px)');
@@ -84,8 +86,8 @@ function Actions({activePanel:panel,group}){
 }
 
 function Empty(){
-  const {dialog}=useContext(Session);
-  return <div className="empty"><Box/><h2>Kestrel is still open</h2>
+  const {dialog,projectName}=useContext(Session);
+  return <div className="empty"><Box/><h2>{projectName} is still open</h2>
     <p>Open panels from Window or restore the default layout.</p>
     <button className="secondary" onClick={()=>dialog('reset')}><RotateCcw/>Reset workspace</button>
   </div>;
@@ -93,6 +95,8 @@ function Empty(){
 
 function MenuList({menu,close}){
   const list=useRef();
+  const [submenu,open]=useState(null);
+  const items=submenu?[['Back',ChevronLeft,()=>open(null)],null,...submenu]:menu.items;
   useLayoutEffect(()=>{
     const el=list.current;
     const bounds=el.getBoundingClientRect();
@@ -106,10 +110,12 @@ function MenuList({menu,close}){
       document.removeEventListener('pointerdown',outside,true);
       window.removeEventListener('resize',close);
     };
-  },[menu]);
+  },[menu,submenu]);
   function keys(e){
     const buttons=[...list.current.querySelectorAll('button:enabled')];
     const i=buttons.indexOf(document.activeElement);
+    if(submenu&&(e.key==='ArrowLeft'||e.key==='Escape')){e.preventDefault();open(null);return;}
+    if(e.key==='ArrowRight'&&buttons[i]?.hasAttribute('aria-haspopup')){buttons[i].click();return;}
     if(e.key==='Escape'||e.key==='Tab'){close();menu.trigger.focus();return;}
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
       e.preventDefault();
@@ -117,13 +123,17 @@ function MenuList({menu,close}){
     }
   }
   return <div role="menu" ref={list} className="popup" onKeyDown={keys}>
-    {menu.items.map((item,i)=>{
+    {items.map((item,i)=>{
       if(!item)return <hr key={i}/>;
       const [label,Icon,run,disabled,hint,checked]=item;
       const checkable=typeof checked==='boolean';
       return <button key={i} role={checkable?'menuitemcheckbox':'menuitem'} aria-checked={checked}
-        disabled={disabled} onClick={()=>{close();run();}}>
-        <Icon/>{label}{checked&&<small><Check/></small>}{hint&&<small>{hint}</small>}
+        aria-haspopup={Array.isArray(run)?'menu':undefined} disabled={disabled} onClick={()=>{
+          if(Array.isArray(run))return open(run);
+          if(!submenu||i!==0)close();
+          run();
+        }}>
+        <Icon/>{label}{Array.isArray(run)&&<small><ChevronRight/></small>}{checked&&<small><Check/></small>}{hint&&<small>{hint}</small>}
       </button>;
     })}
   </div>;
@@ -132,10 +142,13 @@ function MenuList({menu,close}){
 function LayoutHelp({dismiss}){
   return <Dialog title="Arrange your workspace" dismiss={dismiss}>
     <div className="bodytext">
+      <h3>Start a project</h3>
+      <p>File → New creates an empty grid or a starter cube. Select Add and click on the grid to place the first voxel. In Orbit the grid crosses the 3D cursor at its Z height. Front and Back use its Y depth, Right and Left its X position. Change the plane, spacing or snapping in View → Grid and snap.</p>
+      <p>File → Save keeps the project, palette, references and edits. Open Recent includes local recovery copies. Export JSON makes a portable snapshot. Kestrel is in File → Examples, with the alignment exercise under Help → Tutorials.</p>
       <h3>Workspaces</h3>
       <p>Switch tabs to change your layout. Each tab keeps its own panels, cameras and links. Add a workspace with + or duplicate the current one from its menu. Double-click a tab to rename it or drag to reorder.</p>
       <h3>Find a command</h3>
-      <p>Press / to enter a command. Try “brush size 3”, “cursor 16 10 24” or “zoom 150”. Choose a camera by clicking its window or using the target selector. Hovering previews a voxel without changing the command target. Ctrl/Cmd + K opens the Command List. Use Window → Command History to save editing commands as a macro. Run saved macros from Window → Macros.</p>
+      <p>Press / to enter a command. Try “brush size 3”, “cursor 8 8 8” or “zoom 150”. Choose a camera by clicking its window or using the target selector. Hovering previews a voxel without changing the command target. Ctrl/Cmd + K opens the Command List. Use Window → Command History to save editing commands as a macro. Run saved macros from Window → Macros.</p>
       <h3>Choose your controls</h3>
       <p>Use Edit → Settings → Controls to choose a profile or combine devices. In the default profile, arrows move the ghost, Page Up and Page Down change depth, Enter applies the tool and P places the cursor. Press V to switch views.</p>
       <h3>Move or combine panels</h3>
@@ -152,7 +165,7 @@ function LayoutHelp({dismiss}){
       <p>Drag to orbit or choose a face, edge, corner or axis. Choose the current face again to flip. Use the arrows to roll and the home button to reset. Set defaults in Settings → Viewport or override them in a viewport’s options.</p>
       <h3>Link views</h3>
       <p>Enable the chain button in two or more viewports to share zoom and pan while keeping their angles and grids independent.</p>
-      <p>Layouts are stored in this browser when available. Export JSON to keep a snapshot of your model before reloading or closing the page.</p>
+      <p>Layouts are stored in this browser when available.</p>
     </div>
     <footer><button className="primary" onClick={dismiss}>Done</button></footer>
   </Dialog>;
@@ -190,13 +203,25 @@ function Workspace(state){
       else await document.documentElement.requestFullscreen();
     }catch{warn('The browser blocked the fullscreen request.');}
   }
-  const [desk]=useState(createLayout);
+  const [desk]=useState(()=>createLayout(state.doc.example?'reconstruction':'layout'));
   const [compact,narrow]=useState(small.matches);
   const {screen,pinned}=desk;
   function go(next){desk.current.screen=next;desk.queue();desk.publish();}
   function pin(index){desk.current.pinned=index;desk.queue();desk.publish();}
   const [menu,setMenu]=useState(null),[popupType,dialog]=useState(null);
-  const editing=useEditing(state,compact,go);
+  const projects=useProjects({...state,replaceDocument:doc=>{
+    desk.frameDocument();
+    state.replaceDocument(doc);
+    if(doc.example==='shifted'){
+      const tutorial=desk.items.find(tab=>tab.template==='reconstruction');
+      if(tutorial)desk.switchTo(tutorial.id);
+      else desk.create('Reference Alignment','reconstruction');
+      desk.current.pinned=null;
+      if(compact)go('properties');
+    }
+  }},warn);
+  const model={...state,...projects,busy:busy||projects.working};
+  const editing=useEditing(model,compact,go);
   const [,refresh]=useState(0);
   desk.publish=()=>refresh(n=>n+1);
   const popup=(e,items)=>setMenu(menu?.trigger===e.currentTarget?null:{
@@ -222,13 +247,13 @@ function Workspace(state){
     };
   },[desk]);
   const dismiss=()=>dialog(null);
-  const base={...state,...editing,pinned,pin,desk,popup,compact,screen,go,dialog,
+  const base={...model,...editing,pinned,pin,desk,popup,compact,screen,go,dialog,
     prefs,updatePrefs,temporary,resetInterface:()=>updatePrefs(interfaceDefaults),toggleFullscreen};
-  const system=useCommands(base,actions,!!(menu||popupType||modal));
+  const system=useCommands(base,actions,!!(menu||popupType||modal||projects.prompt||projects.working));
   const session={...base,...system};
   return <Session.Provider value={session}>
     <div className={'workbench'+(compact?' compact':'')+(prefs.status?'':' no-status')}
-      data-density={prefs.density} data-line-mode={system.lineMode} aria-busy={busy}>
+      data-density={prefs.density} data-line-mode={system.lineMode} aria-busy={model.busy}>
       <AppBar/>
       <WorkspaceTabs/>
       {compact?<Compact key={desk.active}/>:<div className="desktop">
@@ -241,6 +266,8 @@ function Workspace(state){
         {system.quickOpen&&<div className="quick-entry"><CommandLine session={session} mode="quick"/></div>}
       </div>
       <StatusBar/>
+      {projects.dialogContent}
+      {popupType==='grid'&&<GridSettings session={session} dismiss={dismiss}/>}
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}
       {popupType?.gizmo&&<LocalGizmo id={popupType.gizmo} dismiss={dismiss}/>}
@@ -256,4 +283,4 @@ function Workspace(state){
   </Session.Provider>;
 }
 
-launch(Workspace);
+launch(Workspace,()=>location.hash==='#kestrel'?null:starter('cube'));

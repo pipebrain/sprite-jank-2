@@ -54,7 +54,7 @@ async function check(browser){
     assert(result.tested>100&&result.matching/result.tested>.97,angle+' '+JSON.stringify(result));
   }
 
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await page.goto((pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href)+'#kestrel');
   await require('./ui.cjs').enableButtons(page);
   await workspace('Four views');
   const front=panel('viewport-2'),side=panel('viewport-3'),top=panel('viewport-4');

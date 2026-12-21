@@ -29,7 +29,7 @@ async function check(browser) {
     return JSON.parse(await fs.readFile(await download.path(), 'utf8'));
   }
 
-  await page.goto(file.href);
+  await page.goto((file.href)+'#kestrel');
   await model.waitFor();
   await enableButtons(page);
   const clean = await snapshot();

@@ -5,7 +5,7 @@ import {
   Ellipsis,PanelBottom,PanelsTopLeft,Check,ChevronDown
 } from 'lucide-react';
 import {IconButton} from './studio.jsx';
-import {parseLine,searchCommands} from './commands.js';
+import {cameraLabels,parseLine,searchCommands} from './commands.js';
 import {title} from './layout.js';
 import './omnibar.css';
 
@@ -59,7 +59,10 @@ function Completions({anchor,children}){
 function Target({session:s,input}){
   const ids=[...s.desk.renderers.keys()].filter(id=>s.desk.renderers.get(id).isVisible()).sort(
     (a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  const label=id=>title(id)+' · '+(s.desk.cameras[id]?.view||'Orbit');
+  const label=id=>{
+    const view=s.desk.cameras[id]?.view||'Orbit';
+    return title(id)+' · '+cameraLabels[view];
+  };
   const id=ids.includes(s.target)?s.target:null;
   return <label className="command-target" title={id?label(id):'Workspace'}
     data-short={id?'V'+(id.split('-')[1]||1):'All'}>

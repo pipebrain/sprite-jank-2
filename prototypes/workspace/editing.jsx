@@ -1,12 +1,13 @@
 import React,{useMemo,useState,useCallback,useEffect,useRef} from 'react';
 import {
   MousePointer2,Plus,Eraser,Paintbrush,Crosshair,LocateFixed,RotateCcw,BoxSelect,
-  Pipette,PaintBucket,Slash,RectangleHorizontal
+  Pipette,PaintBucket,Slash,RectangleHorizontal,Grid3X3
 } from 'lucide-react';
 import {inside,key,size} from './model.js';
 import {names,palette} from './generated.js';
 import {IconButton,Palette} from './studio.jsx';
 import {voxelTools} from './voxel-tools.js';
+import {gridDefaults} from './grid-settings.jsx';
 import './tools.css';
 
 export const actions=[
@@ -16,7 +17,7 @@ export const actions=[
   ['line',Slash,'Line','L'],['rectangle',RectangleHorizontal,'Rectangle','R'],['fill',PaintBucket,'Fill','G']
 ];
 const {target,box}=voxelTools({inside,key,size});
-const middle=size.map(n=>Math.floor(n/2));
+const middle=()=>size.map(n=>Math.floor(n/2));
 const cursorKey='spritejank.kestrel.cursor.v1';
 const brush=tool=>['add','paint','erase'].includes(tool);
 const drawing=tool=>brush(tool)||['line','rectangle','fill'].includes(tool);
@@ -28,17 +29,30 @@ function savedCursor(){
     const p=JSON.parse(localStorage.getItem(cursorKey));
     if(valid(p))return p;
   }catch{/* Local storage is optional. */}
-  return middle;
+  return middle();
 }
 
-export function useEditing({cells,slot,setSlot,edit,doc,busy},compact,go){
-  const [tool,setTool]=useState('select'),[width,setWidth]=useState(1);
+export function useEditing({cells,slot,setSlot,edit,doc,documentId,busy},compact,go){
+  const reconstruction=doc.example===undefined?doc.refs.length>0:!!doc.example;
+  const initialTool=reconstruction?'select':'add';
+  const [current,setCurrent]=useState(documentId);
+  const [tool,setTool]=useState(initialTool),[width,setWidth]=useState(1);
   const [shape,setShape]=useState('cube'),[mirror,setMirror]=useState([false,false,false]);
+  const [grid,setGrid]=useState(gridDefaults);
+  const construction=useMemo(()=>({...grid,width}),[grid,width]);
   const [slice,changeSlice]=useState(null);
-  const [cursor,place]=useState(savedCursor),[selected,select]=useState([]);
+  const [cursor,place]=useState(reconstruction?savedCursor:middle),[selected,select]=useState([]);
   const [hover,setHover]=useState(null),[anchor,setAnchor]=useState(null);
   const [draft,setDraft]=useState(null),drag=useRef(null);
-  const occupied=useMemo(()=>new Map(cells.map(c=>[key(c),c[3]])),[cells]);
+  // Discard coordinates from the old lattice before any viewport sees them.
+  // A tab switch, stroke or undo keeps the same document ID.
+  if(current!==documentId){
+    setCurrent(documentId);
+    setTool(initialTool);setWidth(1);setShape('cube');setMirror([false,false,false]);
+    setGrid(gridDefaults);changeSlice(null);place(middle());
+    select([]);setHover(null);setAnchor(null);setDraft(null);
+  }
+  const occupied=useMemo(()=>new Map(cells.map(c=>[key(c),c[3]])),[cells,documentId]);
   const settings=useMemo(()=>({occupied,width,shape,mirror,slice}),[occupied,width,shape,mirror,slice]);
   const blocked=doc.blocked||busy;
   const active=blocked&&drawing(tool)?'select':tool;
@@ -46,8 +60,9 @@ export function useEditing({cells,slot,setSlot,edit,doc,busy},compact,go){
   const selection=selectedPoints[0]??null;
 
   useEffect(()=>{
+    if(!reconstruction)return;
     try{localStorage.setItem(cursorKey,JSON.stringify(cursor));}catch{/* Session only. */}
-  },[cursor]);
+  },[cursor,reconstruction]);
   const cancelStroke=useCallback(()=>{
     drag.current=null;
     setDraft(null);
@@ -55,8 +70,12 @@ export function useEditing({cells,slot,setSlot,edit,doc,busy},compact,go){
   },[]);
   useEffect(()=>{
     cancelStroke();
+    if(doc.label==='Clear scene'){
+      setTool('add');setHover(null);select([]);
+      return;
+    }
     select(old=>old.some(p=>!occupied.has(key(p)))?old.filter(p=>occupied.has(key(p))):old);
-  },[occupied,cancelStroke]);
+  },[occupied,cancelStroke,doc.label]);
 
   // An old viewport's delayed leave must not clear another viewport's target.
   const preview=useCallback((id,point,action)=>{
@@ -137,6 +156,10 @@ export function useEditing({cells,slot,setSlot,edit,doc,busy},compact,go){
       next.index<0||next.index>=size[next.axis]))return;
     cancelStroke();setHover(null);select([]);changeSlice(next);
   }
+  function setConstruction({plane,spacing,snap}){
+    cancelStroke();
+    setGrid({plane,spacing,snap});
+  }
   function choose(s){
     if(!Number.isInteger(s)||s<=0||s>=palette.length)return;
     setSlot(s);
@@ -153,7 +176,7 @@ export function useEditing({cells,slot,setSlot,edit,doc,busy},compact,go){
     cancelStroke();setHover(null);select([]);setTool('select');
   }
   return {tool:active,markers,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
-    slice,setSlice,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,stroke,cancelStroke,
+    slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,stroke,cancelStroke,
     paintSelection:()=>editSelection('paint'),eraseSelection:()=>editSelection('erase')};
 }
 
@@ -183,7 +206,7 @@ function Coordinate({axis,value,onChange}){
 const hints={
   select:'Choose one voxel, or use Box Select for a region.',
   eyedropper:'Sample a voxel to switch to Paint.',
-  cursor:'Place the cursor on a voxel or the ground.',
+  cursor:'Place the cursor on a voxel or the construction plane.',
   fill:'Recolour connected voxels of the same colour.',
   line:'Drag or choose two endpoints to add a line.',
   rectangle:'Add a solid rectangle on the first face plane.',
@@ -191,13 +214,15 @@ const hints={
 };
 
 export function ToolSettings({session}){
-  const {tool,run,markers,slot,width,shape,mirror,slice,selectedPoints,blocked}=session;
+  const {tool,run,markers,slot,width,shape,mirror,slice,selectedPoints,blocked,construction}=session;
   const {cursor}=markers;
   const axis=slice?.axis;
   return <aside className="tool-options toolbox" aria-label="Tool settings">
     <div className="tool-heading">
       {actions.find(a=>a[0]===tool)[2]}
       <small>{names[slot]}</small>
+      <button className="tool-grid-settings" aria-label="Grid and snap" title="Grid and snap"
+        onClick={()=>run('grid.settings')}><Grid3X3/><span>{construction.plane==='auto'?'Grid':construction.plane.toUpperCase()}</span></button>
     </div>
     {brush(tool)?<div className="brush-options">
       <label>Size<select aria-label="Brush size" value={width} onChange={e=>run('brush.size',+e.target.value)}>
@@ -252,7 +277,7 @@ export function ToolPanel({session}){
 export function Colours({session}){
   const {slot,run}=session;
   return <aside className="swatches">
-    <Palette slot={slot} choose={n=>run('colour.set',n)}/>
+    <Palette label={session.projectName+' palette'} slot={slot} choose={n=>run('colour.set',n)}/>
     <div className="pigment">
       <i style={{background:palette[slot]}}/>
       <div>{names[slot]}<small>{palette[slot]}</small></div>
@@ -265,10 +290,10 @@ export function CursorPanel({session}){
   return <aside className="toolbox cursor-controls">
     <div className="tool-heading">Position
       <IconButton icon={LocateFixed} label="Move cursor to selection" disabled={!selection} onClick={()=>run('cursor.set',selection)}/>
-      <IconButton icon={RotateCcw} label="Centre cursor" onClick={()=>run('cursor.set',middle)}/>
+      <IconButton icon={RotateCcw} label="Centre cursor" onClick={()=>run('cursor.center')}/>
     </div>
     <div className="xyz">
-      {cursor.map((value,axis)=><Coordinate key={axis} {...{value,axis}}
+      {cursor.map((value,axis)=><Coordinate key={session.documentId+'-'+axis} {...{value,axis}}
         onChange={n=>run('cursor.set',cursor.map((v,i)=>i===axis?n:v))}/>)}
     </div>
     <p>{session.compact?'Select 3D Cursor in Tools, then tap a voxel.':'Shift-click a voxel to place the cursor.'}</p>

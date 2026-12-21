@@ -41,7 +41,7 @@ async function check(browser){
     await click('Commands');
     await field('Anchored').check();
   }
-  await page.goto(url);
+  await page.goto((url)+'#kestrel');
   await ready();
   const comfortable=await sizes();
   assert.deepEqual(await status(),standard);

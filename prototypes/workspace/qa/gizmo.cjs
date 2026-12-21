@@ -33,7 +33,7 @@ async function check(browser){
     await page.mouse.move(b.x-47,b.y+b.height,{steps:7});
     await page.mouse.up();
   }
-  await page.goto(url);
+  await page.goto((url)+'#kestrel');
   await enableButtons(page);
   await page.getByRole('tab',{name:'Four views'}).click();
   await canvas.waitFor();
@@ -105,7 +105,7 @@ async function check(browser){
 
   const phone=await browser.newPage({offline:true,isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
   phone.on('pageerror',e=>errors.push(e.message));
-  await phone.goto(url);
+  await phone.goto((url)+'#kestrel');
   const mobile=phone.locator('.axis-guide');
   await button('Front face',mobile).tap();
   assert.equal(await phone.getByLabel('Camera angle').inputValue(),'Front');

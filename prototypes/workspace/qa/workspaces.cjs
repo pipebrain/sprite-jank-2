@@ -13,7 +13,7 @@ async function open(browser,init,data){
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(5000);
   if(init)await page.addInitScript(init,data);
-  await page.goto(url);
+  await page.goto((url)+'#kestrel');
   const ready=()=>page.locator('.workbench[aria-busy=false]').waitFor();
   await ready();
   const tabs=page.getByRole('tablist',{name:'Workspaces'});

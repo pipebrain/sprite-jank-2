@@ -1,0 +1,25 @@
+dialog[open]:has(.grid-settings),.grid-settings {display:flex;flex-direction:column;min-height:0}
+.grid-fields {padding:16px 20px;overflow:auto;scrollbar-width:thin}
+.grid-fields label {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,42%);gap:10px;
+  align-items:center;font-size:13px;font-weight:550
+}
+.grid-fields select,.grid-fields input {
+  background:#14181e;border:1px solid #3d4551;border-radius:5px;
+  padding:5px 8px;margin:0;width:100%;height:33px;font-size:13px;font-weight:400
+}
+.grid-fields p {font-size:12px;color:#b5c0ce;line-height:1.45;margin:6px 0 0}
+.grid-fields p+label {margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.grid-fields label+label {margin-top:7px}
+.grid-fields [role=alert] {color:#ffab87}
+.grid-settings footer button:first-child {margin-right:auto;padding:0 7px;font-size:12px;color:#c8d2df}
+@media(max-width:380px){
+  .grid-fields,.grid-settings footer {padding:12px}
+  .grid-settings footer {gap:5px}
+  .grid-settings footer button {font-size:13px;padding:0 8px}
+}
+@media(max-height:520px){
+  dialog:has(.grid-settings) header,.grid-settings footer {padding:6px 14px}
+  .grid-fields {padding:10px 14px}
+  .grid-fields p+label {padding-top:8px;margin-top:8px}
+}

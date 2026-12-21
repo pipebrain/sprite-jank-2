@@ -48,6 +48,7 @@ export function compatible(id,gesture){
 }
 
 const standard={
+  'Mod+N':'file.new','Mod+O':'file.open','Mod+S':'file.save','Mod+Shift+S':'file.saveAs',
   'Mod+K':'panel.commandList','/':'commands.open','Mod+,':'controls.open',
   'Mod+Z':'history.undo','Mod+Shift+Z':'history.redo','Mod+Y':'history.redo',
   1:'tool.select',2:'tool.add',3:'tool.erase',4:'tool.paint',E:'tool.erase',B:'tool.paint',

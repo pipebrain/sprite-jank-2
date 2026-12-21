@@ -31,7 +31,7 @@ async function check(browser){
     await field.press('Enter');
   };
   const zoom=panel=>panel.locator('.view-footer output').innerText();
-  await page.goto(url);
+  await page.goto((url)+'#kestrel');
   await tab('Four views').click();
   await page.locator('[data-tab=viewport-2]').click();
   await side.locator('canvas').hover();

@@ -16,7 +16,7 @@ async function start(browser){
   const page=await browser.newPage({offline:true,viewport:{width:1440,height:900}});
   page.setDefaultTimeout(5000);
   page.on('pageerror',err=>errors.push(err.message));
-  await page.goto(url);
+  await page.goto((url)+'#kestrel');
   await ready(page);
   return page;
 }

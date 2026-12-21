@@ -24,7 +24,7 @@ async function checkLayoutSwitch(browser){
         return Promise.resolve(scroll.apply(this,args));
       };
     });
-    await page.goto(pathToFileURL(path.join(dist,'Workspace.html')).href);
+    await page.goto((pathToFileURL(path.join(dist,'Workspace.html')).href)+'#kestrel');
     for(const name of ['Four views','Reconstruction','Four views']){
       await workspace(page,name).click();
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
@@ -85,7 +85,7 @@ async function exercise(browser,offline){
   const zoom=panel=>panel.locator('output').innerText();
   const grid=panel=>button('Toggle grid',panel).getAttribute('aria-pressed');
 
-  await page.goto(offline?pathToFileURL(path.join(dist,'Workspace.html')).href:site);
+  await page.goto((offline?pathToFileURL(path.join(dist,'Workspace.html')).href:site)+'#kestrel');
   await ready();
   assert.equal(await workspace(page,'Reconstruction').getAttribute('aria-selected'),'true');
   assert.equal(await groups(),7);

@@ -17,7 +17,7 @@ async function check(browser){
     const [file]=await Promise.all([page.waitForEvent('download'),click('Export JSON')]);
     return JSON.parse(await fs.readFile(await file.path(),'utf8'));
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await page.goto((pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href)+'#kestrel');
   await enableButtons(page);
   await page.getByRole('tab',{name:'Four views',exact:true}).click();
   const front=page.locator('[data-view=viewport-2] canvas');

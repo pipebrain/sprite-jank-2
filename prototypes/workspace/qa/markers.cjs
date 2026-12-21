@@ -57,7 +57,7 @@ async function check(browser) {
     for (const name of Object.keys(before)) assert.notEqual(after[name], before[name], name + ' must redraw');
   }
 
-  await page.goto(pathToFileURL(path.resolve(__dirname, '../dist/Workspace.html')).href);
+  await page.goto((pathToFileURL(path.resolve(__dirname, '../dist/Workspace.html')).href)+'#kestrel');
   await enableButtons(page);
   await workspace('Four views').click();
   await panels.nth(3).locator('canvas').waitFor();

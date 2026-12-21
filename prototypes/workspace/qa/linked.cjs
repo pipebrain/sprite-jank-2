@@ -90,7 +90,7 @@ async function check(browser) {
     }
   }
 
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href);
+  await page.goto((pathToFileURL(path.resolve(__dirname,'../dist/Workspace.html')).href)+'#kestrel');
   await require('./ui.cjs').enableButtons(page);
   await tab('Four views').click();
   await top.locator('canvas').waitFor();

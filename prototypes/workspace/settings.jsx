@@ -83,7 +83,7 @@ const placements=[
 ];
 const storageInfo=[
   ['Workspace layouts',PanelsTopLeft,'This browser keeps your workspace tabs, panels, cameras and preferences when local storage is available. Clearing site data can remove them.'],
-  ['Model snapshots',Box,'Model edits, imported images and undo history last for this session. Use File → Export JSON to download a model snapshot before reloading.'],
+  ['Model snapshots',Box,'File → Save stores voxels, edits, palette and reference images. Open Recent lists local snapshots and recovery copies when available. Clearing browser data removes local copies. Undo history lasts for this session.'],
   ['Control profiles',Keyboard,'A profile file contains device settings and command bindings. Use Import profile in Controls to add a copy. Export downloads the current draft, including unapplied changes.']
 ];
 

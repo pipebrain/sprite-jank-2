@@ -31,7 +31,7 @@ async function check(browser){
   const upload=data=>dialog.locator('input[type=file]').setInputFiles({
     name:'controls.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))
   });
-  await page.goto(url);
+  await page.goto((url)+'#kestrel');
   await open();
   assert.deepEqual(await dialog.getByRole('navigation',{name:'Settings categories'}).getByRole('button')
     .allTextContents(),['Interface','Status Bar','Viewport','Commands','Controls','Storage']);

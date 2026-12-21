@@ -1,10 +1,12 @@
-import {inside, size} from './model.js';
+import {exampleFraming, inside, size} from './model.js';
 
 // The empty one-cell border lets face and ambient occlusion checks use linear offsets.
-const [sx, sy, sz] = size;
-const stride = [1, sx + 2, (sx + 2) * (sy + 2)];
-const volume = stride[2] * (sz + 2);
-const address = ([x, y, z]) => x + 1 + (y + 1) * stride[1] + (z + 1) * stride[2];
+function gridIndex([sx,sy,sz]) {
+  const stride = [1, sx + 2, (sx + 2) * (sy + 2)];
+  const volume = stride[2] * (sz + 2);
+  const address = ([x, y, z]) => x + 1 + (y + 1) * stride[1] + (z + 1) * stride[2];
+  return {stride,volume,address};
+}
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const rad = Math.PI / 180;
 // Match the reference rays in model.js. Side looks from +X and Top has +Y up.
@@ -37,20 +39,19 @@ const light = [
   [.92, .94, .99], [.67, .75, .86], [1, 1, 1], [.78, .84, .90],
   [.52, .59, .70], [1.11, 1.09, 1.06],
 ];
-function surface(cells, palette) {
+function surface(cells, palette, {stride,volume,address}) {
   const slots = new Uint8Array(volume);
-  const points = new Array(volume);
-  const colors = new Uint32Array(volume * 6);
+  // Face colours and picking IDs only need space for occupied cells.
+  // Reserve ID 0 for unoccupied pixels, even on a one-cell grid.
+  const points = [null];
+  const colors = new Uint32Array((cells.length + 1) * 6);
   const visible = [];
   const rgb = palette.map(hex => hex.slice(1, 7).match(/../g).map(v => parseInt(v, 16)));
-  for (const cell of cells) {
-    const i = address(cell);
-    points[i] = cell.slice(0, 3);
-    slots[i] = cell[3];
-  }
+  for (const cell of cells) slots[address(cell)] = cell[3];
   const bytes = new Uint8ClampedArray(colors.buffer);
   const occupied = i => slots[i] ? 1 : 0;
-  points.forEach((p, i) => {
+  for (const cell of cells) {
+    const i = address(cell);
     let exposed = false;
     for (let f = 0; f < 6; f++) {
       const axis = f >> 1, a = stride[(axis + 1) % 3], b = stride[(axis + 2) % 3];
@@ -60,32 +61,44 @@ function surface(cells, palette) {
       const sides = occupied(n+a) + occupied(n-a) + occupied(n+b) + occupied(n-b);
       const corners = occupied(n+a+b) + occupied(n+a-b) + occupied(n-a+b) + occupied(n-a-b);
       const shade = 1 - .09 * sides - .028 * corners;
-      const k = (i * 6 + f) * 4;
+      const k = (points.length * 6 + f) * 4;
       for (let c = 0; c < 3; c++) {
         bytes[k+c] = (rgb[slots[i]][c] * light[f][c] + (f === 5 ? 7 : 0)) * shade;
       }
       bytes[k+3] = 255;
     }
-    if (exposed) visible.push(i);
-  });
-  return {slots, points, colors, visible};
+    if (exposed) {
+      visible.push(points.length);
+      points.push(cell.slice(0,3));
+    }
+  }
+  return {slots, points, colors, visible, stride};
 }
 
 // Express the compact camera's screen axes in grid coordinates. This also
 // works for an inactive tab with a saved camera and no canvas dimensions.
 export function cameraPlane(camera) {
+  const [sx,sy,sz] = size;
+  const kestrel = exampleFraming;
   const preset = angles[camera.view] || home;
   const {yaw = preset.yaw, pitch = preset.pitch} = camera;
   const s = Math.sin(yaw), c = Math.cos(yaw), t = Math.sin(pitch), u = Math.cos(pitch);
   const roll = Number.isInteger(camera.roll) ? turns(camera.roll) : 0;
   const axes = [rotate(c,t*s,roll),rotate(s,-t*c,roll),rotate(0,-u,roll)];
-  return {s,c,t,u,roll, right:axes.map(a=>a[0]), down:axes.map(a=>a[1]), center:[sx/2,sy/2,22.5-3*t]};
+  return {s,c,t,u,roll,kestrel, right:axes.map(a=>a[0]), down:axes.map(a=>a[1]),
+    center:[sx/2,sy/2,kestrel ? 22.5-3*t : sz/2]};
 }
 
 // Pixels per voxel at 100% zoom. Use the same fit for the canvas and for
 // measuring each pane's available space in CSS pixels before linking.
-function compactUnit(w, h, {s,c,t,u,roll}) {
+function compactUnit(w, h, {s,c,t,u,roll,kestrel}) {
   if (roll % 2) [w,h] = [h,w];
+  if (!kestrel) {
+    const [sx,sy,sz] = size;
+    const width = sx*Math.abs(c) + sy*Math.abs(s);
+    const height = sz*u + (sx*Math.abs(s) + sy*Math.abs(c))*Math.abs(t);
+    return .9 * Math.min(w/width,h/height);
+  }
   const width = 30 * Math.abs(c) + 16 * Math.abs(s);
   const depth = 16 * Math.abs(c) + 30 * Math.abs(s);
   return Math.min(.92 * w / width, .87 * h / (45 * u + 16 * Math.abs(t)),
@@ -93,12 +106,13 @@ function compactUnit(w, h, {s,c,t,u,roll}) {
 }
 
 function projection(w, h, ratio, camera, compact, linkedUnit) {
+  const [sx,sy] = size;
   const {scale, panX = 0, panY = 0} = camera;
   const plane = cameraPlane(camera);
   const {s,c,t,u,center,roll,right,down} = plane;
   // Use a fixed framing box so edits never shift the camera.
   let unit, floor;
-  if (compact) {
+  if (compact || !plane.kestrel) {
     // The dock holds its own controls. Fit Kestrel's 30 × 16 × 45 silhouette
     // and allow for the boots projecting towards us as the camera tilts.
     unit = scale * (linkedUnit ? linkedUnit * ratio : compactUnit(w,h,plane));
@@ -176,7 +190,7 @@ function faceWriter(view, pixels, ids, axis) {
 }
 
 function renderModel(view, model, pixels, ids) {
-  const {colors, points, visible} = model;
+  const {colors, points, visible, stride} = model;
   const writers = [];
   view.facing.forEach((v, axis) => {
     if (Math.abs(v) > 1e-7) writers.push(faceWriter(view, pixels, ids, axis));
@@ -200,6 +214,7 @@ function renderModel(view, model, pixels, ids) {
 
 // A soft contact shadow follows the footprint when a foot is edited.
 function footprint(cells) {
+  const [sx,sy] = size;
   const sheet = document.createElement('canvas');
   const padding = 6;
   sheet.width = sx + 2*padding;
@@ -251,6 +266,16 @@ function floorPlane(ctx, view, shadow, grid, ratio) {
   ctx.restore();
 }
 
+const planeAxis = {xy:2,xz:1,yz:0};
+const autoAxis = {Front:1,Back:1,Side:0,Left:0,Top:2,Bottom:2,Orbit:2};
+const axisColor = ['#ef7a83a8','#81d696a8','#6db1ffa8'];
+
+function constructionLayer(plane, camera, cursor) {
+  if (plane==='off') return null;
+  const axis = plane==='auto' ? autoAxis[camera.view] : planeAxis[plane];
+  return {axis,index:cursor?.[axis] ?? Math.floor(size[axis]/2)};
+}
+
 // Intersect the orthographic pick ray with the centres of cells in a layer.
 // The two projected grid axes also define the exact grid drawn beneath it.
 function layerPlane(view,{axis,index}) {
@@ -260,29 +285,49 @@ function layerPlane(view,{axis,index}) {
   const [x0,y0] = view.project(...point);
   const [ax,ay] = view.axes[a], [bx,by] = view.axes[b];
   const det = ax*by-ay*bx;
-  if (Math.abs(view.facing[axis]) < 1e-6) return null;
+  const parallel = Math.abs(view.facing[axis]) < 1e-6;
   return {
-    pick(x,y) {
+    axis,
+    pick(x,y,snap=1) {
+      if (parallel) return null;
       const p = [0,0,0];
       p[axis] = index;
       p[a] = Math.floor(((x-x0)*by-(y-y0)*bx)/det);
       p[b] = Math.floor(((y-y0)*ax-(x-x0)*ay)/det);
-      return inside(p) ? p : null;
+      if (!inside(p)) return null;
+      // Snap only within the plane, to valid grid multiples. Test the
+      // unsnapped hit first so points outside the grid never attach to it.
+      if (snap>1) for (const i of [a,b]) {
+        p[i] = snap*Math.min(Math.round(p[i]/snap),Math.floor((size[i]-1)/snap));
+      }
+      return p;
     },
-    draw(ctx,ratio) {
+    draw(ctx,ratio,{spacing,width}) {
+      // Automatic divisions depend on the shortest screen-space distance
+      // between parallel lines, not just the nominal voxel side.
+      const gap = Math.abs(det) / Math.max(Math.hypot(ax,ay),Math.hypot(bx,by));
+      const auto = clamp(2**Math.ceil(Math.log2(10*ratio/gap)),1,128);
+      const step = spacing==='auto' ? auto : spacing==='brush' ? width : spacing;
       ctx.save();
-      ctx.beginPath();
-      for (let i=0; i<=size[a]; i++) {
-        ctx.moveTo(x0+i*ax,y0+i*ay);
-        ctx.lineTo(x0+i*ax+size[b]*bx,y0+i*ay+size[b]*by);
+      function lines(i,j,ux,uy,vx,vy) {
+        function line(n,color,weight) {
+          ctx.beginPath();
+          ctx.moveTo(x0+n*ux,y0+n*uy);
+          ctx.lineTo(x0+n*ux+size[j]*vx,y0+n*uy+size[j]*vy);
+          ctx.lineWidth = ratio*weight;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        }
+        line(0,axisColor[j],1.35);
+        line(size[i],'#adc9df85',1.1);
+        if (parallel) return;
+        for (let n=step;n<size[i];n+=step) {
+          const major = n%(step*8)===0;
+          line(n,major?'#b4d1f260':'#a3c7ec34',major?1.15:.8);
+        }
       }
-      for (let j=0; j<=size[b]; j++) {
-        ctx.moveTo(x0+j*bx,y0+j*by);
-        ctx.lineTo(x0+j*bx+size[a]*ax,y0+j*by+size[a]*ay);
-      }
-      ctx.lineWidth = .8*ratio;
-      ctx.strokeStyle = '#a3c7ec48';
-      ctx.stroke();
+      lines(a,b,ax,ay,bx,by);
+      lines(b,a,bx,by,ax,ay);
       ctx.restore();
     },
   };
@@ -325,12 +370,15 @@ export function createViewport(canvas, onEdit, onHover, {
   const {cursor, touchAction} = canvas.style;
   const controller = new AbortController();
   const workspace = !!drawOverlays;
+  const grid = gridIndex(size);
+  const {address} = grid;
   const defaults = workspace ? {...home, panX:0, panY:0, roll:0} : home;
   const camera = {...defaults, grid:true};
   if (workspace) camera.locked = false;
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag, linkedUnit;
   let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
   let markers = {}, refreshHover = false, cells, slice, layer;
+  let construction = {plane:'auto',spacing:'auto',width:1,snap:1};
   let modifiers = '', space = false, pair;
   const touches = new Map();
   canvas.style.touchAction = 'none';
@@ -338,7 +386,7 @@ export function createViewport(canvas, onEdit, onHover, {
   function prepareModel() {
     if (!cells) return;
     const visible = slice ? cells.filter(p=>p[slice.axis]===slice.index) : cells;
-    model = surface(visible,palette);
+    model = surface(visible,palette,grid);
     shadow = slice ? null : footprint(cells);
     request();
   }
@@ -361,9 +409,10 @@ export function createViewport(canvas, onEdit, onHover, {
     renderModel(view,model,pixels,ids);
     back.putImageData(image,0,0);
     back.globalCompositeOperation = 'destination-over';
-    layer = slice && layerPlane(view,slice);
-    if (!slice) floorPlane(back,view,shadow,camera.grid,ratio);
-    else if (camera.grid) layer?.draw(back,ratio);
+    const plane = slice || (workspace && constructionLayer(construction.plane,camera,markers.cursor));
+    layer = plane && layerPlane(view,plane);
+    if (camera.grid && layer) layer.draw(back,ratio,construction);
+    if (!slice) floorPlane(back,view,shadow,!workspace && camera.grid,ratio);
     dirty = false;
   }
 
@@ -377,17 +426,22 @@ export function createViewport(canvas, onEdit, onHover, {
     const id = ids[Math.floor(y)*view.w + Math.floor(x)];
     let axis = id ? (id%6) >> 1 : 2;
     let point;
+    const snap = !id && (places(action) || action==='cursor') ? construction.snap : 1;
     if (slice && (places(action) || (!id && (action==='cursor' || action==='box')))) {
       axis = slice.axis;
-      point = layer?.pick(x,y);
+      point = layer?.pick(x,y,snap);
     } else if (stroke?.plane && (!id || action==='rectangle')) {
       axis = stroke.axis;
-      point = stroke.plane.pick(x,y);
+      point = stroke.plane.pick(x,y,snap);
     } else if (id) {
       point = model.points[Math.floor(id/6)].slice();
       if (places(action)) point[axis] += id%2 ? 1 : -1;
     } else if (places(action) || (workspace && action === 'cursor')) {
-      point = view.ground(x,y);
+      if (workspace) {
+        if (!layer) return null;
+        axis = layer.axis;
+        point = layer.pick(x,y,snap);
+      } else point = view.ground(x,y);
     }
     // The workspace can preview an out-of-grid Add, but never commit it.
     if (!point || (!workspace && !inside(point)) || (action === 'add' && model.slots[address(point)])) return null;
@@ -776,7 +830,25 @@ export function createViewport(canvas, onEdit, onHover, {
       tool = name; slot = color;
       request(false);
     },
-    setMarkers(next) { markers = next ?? {}; request(false); },
+    setMarkers(next) {
+      const moved = !slice && layer && markers.cursor?.[layer.axis]!==next?.cursor?.[layer.axis];
+      markers = next ?? {};
+      if (moved) refreshHover = true;
+      request(!!moved);
+    },
+    setConstruction({plane='auto',spacing='auto',width=1,snap=1}) {
+      const validStep = n=>Number.isSafeInteger(n) && n>0;
+      if (!workspace || !['auto','off','xy','xz','yz'].includes(plane) ||
+          (!['auto','brush'].includes(spacing) && !validStep(spacing)) ||
+          !validStep(width) || !validStep(snap)) return;
+      const redraw = construction.plane!==plane || construction.spacing!==spacing ||
+        (spacing==='brush' && construction.width!==width);
+      if (redraw || construction.snap!==snap) {
+        refreshHover = true;
+        request(redraw);
+      }
+      construction = {plane,spacing,width,snap};
+    },
     getCamera,
     setCamera,
     fitUnit() {

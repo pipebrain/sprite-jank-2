@@ -2,7 +2,39 @@
 
 Open `dist/Workspace.html` in Chromium after building. The file runs offline. This branch also builds the [original Kestrel editor](../gate1/README.md) separately.
 
-[Default workspace](evidence/desktop.png) · [Four views](evidence/four-views.png) · [Settings](evidence/settings.png) · [Quick entry](evidence/omnibar.png) · [Compact view with Command List](evidence/compact.png) · [Controls](evidence/controls.png) · [Browser results](evidence/browser.json)
+[Starter cube](evidence/starter.png) · [New project](evidence/new-project.png) · [First voxel](evidence/first-voxel.png) · [Kestrel](evidence/desktop.png) · [Four views](evidence/four-views.png) · [Settings](evidence/settings.png) · [Quick entry](evidence/omnibar.png) · [Compact view with Command List](evidence/compact.png) · [Controls](evidence/controls.png) · [Browser results](evidence/browser.json)
+
+## Create and save a model
+
+The editor starts with a solid orange **SJ2 Cube**. It occupies 16 × 16 × 16 cells in a 24 × 24 × 24 grid. The faces are blank for designing the logo. New installations open in **Layout**. Existing installations retain their workspace tabs.
+
+1. Choose **File → New → Empty → Create** for a blank 16 × 16 × 16 grid. **Custom** accepts whole dimensions from 1 to 128, up to 262,144 cells in total.
+2. **Add** starts active. Hover over the grid to preview the first voxel and click to place it. In **Four views**, the other three cameras show the same preview. Click an existing face to build out from it.
+3. Choose **File → Save** and name the project. The editable `.spritejank.json` file contains the grid size, palette, references, base voxels and individual edits. **Save As** creates a separate file. Browsers with a writable file picker can update a file in place. Other browsers download a copy each time. Check the download before closing.
+4. Use **File → Open** to continue from a project or a version 1 JSON snapshot. **Export JSON** produces a snapshot with final voxel positions and comparison scores. Older snapshots lack the original colours under repainted or deleted voxels. Importing one starts a new unsaved project. The earlier sprite-sheet ZIP format is separate.
+5. **Edit → Clear Scene** asks for confirmation, then removes the voxels and reference images while retaining dimensions and palette. One **Undo** restores them. Replacing a project starts fresh undo history and centres the cursor. An asterisk marks unsaved changes. New, Open, examples and tutorials offer Save, Discard and Cancel before replacing edits.
+
+The default file shortcuts are **Ctrl/Cmd + N**, **Ctrl/Cmd + O**, **Ctrl/Cmd + S** and **Ctrl/Cmd + Shift + S**. Browser-reserved shortcuts can take priority. The File menu and Command List offer the same operations.
+
+## Use the construction grid
+
+**View → Grid and snap** or the **Grid** button in Tool Settings changes the construction plane and spacing. Auto passes through the 3D cursor. Move the cursor to change depth. Each viewport has its own grid visibility toggle. Hiding the grid keeps placement available.
+
+| Camera | Plane | Fixed coordinate |
+| --- | --- | --- |
+| Front (−Y), Back (+Y) | XZ | Cursor Y |
+| Right (+X), Left (−X) | YZ | Cursor X |
+| Top (+Z), Bottom (−Z), Orbit | XY | Cursor Z |
+
+Force XY, XZ or YZ to work on the same plane from different angles. An edge-on plane has no unambiguous pick. Rotate the camera or choose Auto. Off requires an existing surface. An active slice takes priority. Use `view right` for +X. The legacy `view side` command remains valid.
+
+Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole number of voxels. Every eighth interval is heavier. **Snap step** separately sets the pointer increment in empty space. One keeps every voxel reachable. Surface picking and keyboard nudges keep single-voxel precision.
+
+## Examples and reference images
+
+- **File → Examples** opens the starter cube or Kestrel. Open `Workspace.html#kestrel` to start directly with the robot, as the reconstruction tests do.
+- **Help → Tutorials → Reference Alignment** opens the shifted Kestrel side image. Set its Y offset to +3 to restore the silhouette match.
+- **File → Import Reference Image (PNG)** adds an aligned guide to a hand-built scene. In a Kestrel reconstruction, the masks continue to drive the solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
 
 ## Customize the interface
 
@@ -24,7 +56,7 @@ On small screens **Menu** contains the File and Edit actions. **View** also offe
 
 ## Choose a command target
 
-In Four views, click the **Front** title or camera controls. Its angle selector turns orange. Hover over **Side** and move to a tool. Press **/** and type `zoom 150`. Front zooms to 150% and Side stays at its own scale unless navigation is linked. The ghost preview still follows the pointer.
+In Four views, click the **Front** title or camera controls. Its angle selector turns orange. Hover over **Right** and move to a tool. Press **/** and type `zoom 150`. Front zooms to 150% and Side stays at its own scale unless navigation is linked. The ghost preview still follows the pointer.
 
 Each workspace remembers its selected camera. Click a window title or canvas, use that viewport’s controls, cycle with **V**, or use the **Target viewport** selector on the Command Line. If the camera is unavailable, the editor uses a visible viewport. With all views closed, workspace and model commands remain available.
 
@@ -42,7 +74,7 @@ Use **Settings → Commands** or the **…** menu on the line to choose placemen
 | `brush size 3` and then `brush shape sphere` | Use a three-cell diameter sphere |
 | `view orient 1 -1 1` | Snap to the front-right-top corner |
 | `view roll right` | Rotate the selected camera 90° clockwise |
-| `cursor 16 10 24` | Set the persistent cursor in grid coordinates |
+| `cursor 8 8 8` | Set the persistent cursor in grid coordinates |
 | `mirror x on` | Reflect edits across the grid’s X midpoint |
 | `view front` and then `reference 50` | Show the registered front image at 50% opacity |
 | `zoom 150` | Zoom the target camera and its linked peers |
@@ -72,7 +104,7 @@ The controller adapter reads browser-exposed buttons 0–16 and signed direction
 
 ## Set up a workspace
 
-Start in **Reconstruction** to align images, switch to **Layout** for a larger model view with editing tools, or use **Four views** to work from several angles. Each workspace has its own arrangement. They all edit the same Kestrel model and share the active tool, brush, colour, selection, 3D cursor and undo history.
+Use **Layout** for a large model view with editing tools, **Reconstruction** to align images, or **Four views** to work from several angles. Each workspace has its own arrangement. They all edit the same project and share the active tool, brush, colour, selection, 3D cursor and undo history.
 
 1. Click **+** beside the tabs to create a workspace from any of those templates or **Single viewport**. To start from an arrangement you have customized, use the active tab’s chevron and choose **Duplicate workspace**.
 2. Double-click a tab to rename it. Drag tabs to reorder them or use **Move left** and **Move right** in the tab menu. With a tab focused, use the arrow keys, Home or End to switch workspaces.
@@ -83,8 +115,8 @@ Start in **Reconstruction** to align images, switch to **Layout** for a larger m
 
 1. Choose the **Four views** tab. The four cameras look at one editable model. The left **Tools** panel controls all four.
 2. **Shift-click** a voxel to place the orange and white 3D cursor. You can also choose **3D Cursor** (C) and click, or type exact X, Y and Z coordinates in **Window → 3D Cursor**. With **Select** (1), click a cell to mark it in cyan and use **Move cursor to selection** to snap the cursor there.
-3. Choose **Add** (2) and hover over a shoulder in Front. The ghost shows the same target in Orbit, Side and Top. Compare the coordinates below each view or open **Window → Ghost Voxel** for the target and affected cell count. Dashes mark an obscured preview. Red dashes mark an invalid placement. An arrow points toward a cursor or target outside the current framing.
-4. Move the pointer into Side. That camera now supplies the target. The tool stays on Add and the 3D cursor stays where you placed it. Leaving the model canvases clears the ghost.
+3. Choose **Add** (2) and hover over the grid or a visible face in Front. The ghost shows the same target in Orbit, Right and Top. Compare the coordinates below each view or open **Window → Ghost Voxel** for the target and affected cell count. Dashes mark an obscured preview. Red dashes mark an invalid placement. An arrow points toward a cursor or target outside the current framing.
+4. Move the pointer into Right. That camera now supplies the target. The tool stays on Add and the 3D cursor stays where you placed it. Leaving the model canvases clears the ghost.
 5. Click to apply the preview. **Erase** (3) and **Paint** (4) affect occupied cells. Add fills empty cells. Drag to apply a continuous stroke. A single Undo reverses the whole stroke.
 
 The brush, colour, cursor and selection are shared across views. Navigating the camera, moving the cursor and previewing a cell leave both the model history and JSON export unchanged.
@@ -96,11 +128,11 @@ Choose a tool in **Tools** and edit its parameters in **Tool Settings**. Pick a 
 - **[** and **]** step through 1, 3, 5 and 7 cell brushes. Choose Cube or Sphere. Combine X, Y and Z mirrors. A slice limits edits to its plane, so mirroring across its fixed axis is disabled.
 - **Eyedropper** (I) or Alt/Option-click samples a colour and activates Paint. **Fill** (G) recolours face-connected cells of the sampled colour.
 - **Box Select** (M) selects occupied voxels for painting or erasing. **Line** (L) and **Rectangle** (R) add empty cells between endpoints. Drag or choose two endpoints. Use a slice for precise depth.
-- In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Side and Top use the corresponding image, while Back, Left and Bottom show its reverse. An excluded image can still be displayed for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the navigation gizmo.
+- In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Right and Top use the corresponding image, while Back, Left and Bottom show its reverse. Kestrel can still display an excluded image for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the navigation gizmo.
 
 ## Use the navigation gizmo
 
-The default **Hybrid** combines labelled cube faces with signed XYZ axes. Drag to orbit, click a face or axis for a straight view, click an edge for a diagonal or a corner for an isometric view. Selecting the current face again switches to the opposite side. **Right** corresponds to **Side (+X)**. Hover or focus the gizmo to reveal Home, flip and 90° roll controls. They remain visible on touch screens. With the keyboard, focus a face or axis, cycle with arrows and press Enter or Space to select. Rotation lock prevents accidental orbit drags.
+The default **Hybrid** combines labelled cube faces with signed XYZ axes. Drag to orbit, click a face or axis for a straight view, click an edge for a diagonal or a corner for an isometric view. Selecting the current face again switches to the opposite side. Right looks from +X and Left looks from −X. Hover or focus the gizmo to reveal Home, flip and 90° roll controls. They remain visible on touch screens. With the keyboard, focus a face or axis, cycle with arrows and press Enter or Space to select. Rotation lock prevents accidental orbit drags.
 
 Set visibility, style, size, corner and opacity in **Settings → Viewport**. The **…** menu on a viewport offers **Navigation gizmo settings…** for that camera. On small screens use **View**. Individual overrides survive reload. **Restore defaults** in the local dialog reconnects that camera to the global settings. Linked cameras keep their own angles and rolls.
 
@@ -108,7 +140,7 @@ Set visibility, style, size, corner and opacity in **Settings → Viewport**. Th
 
 - With the default controls, drag with Select or the middle button to orbit. Shift-drag or Space-drag pans. Scroll to zoom at the pointer. Rotation lock makes a normal drag pan. Use the angle menu to jump to any of the six axis views. Each camera keeps its own angle, pan, zoom, lock and grid.
 - Press **F** to focus the hovered cell or the cursor if there is no target. The focus button always targets the 3D cursor. Press **Home** to frame the model while preserving orientation.
-- To synchronize cameras, click the chain in **Front**, then **Side** and **Top**. The first view sets the zoom percentage and centre. All linked views use the same pixels per voxel, sized to fit the tightest visible panel at 100%. Panning across X in Front also moves Top. Panning along Z moves Side. Focus and framing apply to the linked group. Angles, rotation locks and grids stay independent. Leave Orbit unlinked to inspect the whole model, or add it to the same group. Click a chain again to return that view to its own scale.
+- To synchronize cameras, click the chain in **Front**, then **Right** and **Top**. The first view sets the zoom percentage and centre. All linked views use the same pixels per voxel, sized to fit the tightest visible panel at 100%. Panning across X in Front also moves Top. Panning along Z moves Right. Focus and framing apply to the linked group. Angles, rotation locks and grids stay independent. Leave Orbit unlinked to inspect the whole model, or add it to the same group. Click a chain again to return that view to its own scale.
 - Choose **Window → New 3D Viewport** to add a camera. Drag a title into the centre of another panel to group them as tabs or drop it at an edge to split them. Drag a divider to resize. Double-click a title to maximize it and press Escape to restore.
 - Reopen closed panels from **Window**. **Window → Reset workspace** restores the active tab’s template.
 - Pin **Alignment** to a reference to keep its offset controls and mask editor available while selecting another preview. Unpin to follow the selection. **Silhouettes** compares reference masks. **3D Occupancy** compares volumes against the original model when available.
@@ -116,9 +148,13 @@ Set visibility, style, size, corner and opacity in **Settings → Viewport**. Th
 
 ## What persists
 
-When local storage is available, the browser remembers the tab order, active workspace and 3D cursor. Each tab retains its panel groups, sizes, maximized panel, pinned reference, cameras and links. The first run imports the previous active layout and any separately saved layout, leaving both original records intact. Existing layouts gain the new windows as inactive tabs alongside their former parent. Any previously docked Colour and Tool Settings windows keep their positions. Closing a migrated window keeps it closed after reload. Storage for a standalone HTML file can depend on the browser and file location. If saving fails, the layouts remain usable until the page closes or reloads.
+When local storage is available, the browser remembers the tab order, active workspace and Kestrel cursor position. Each tab retains its panel groups, sizes, maximized panel, pinned reference, cameras and links. The first run imports the previous active layout and any separately saved layout, leaving both original records intact. Existing layouts gain the new windows as inactive tabs alongside their former parent. Any previously docked Colour and Tool Settings windows keep their positions. Closing a migrated window keeps it closed after reload. Storage for a standalone HTML file can depend on the browser and file location. If saving fails, the layouts remain usable until the page closes or reloads.
 
-Profiles, favourites, saved macros and reference display settings also use local browser storage. Model changes, imported images and undo history stay in the open session. **Export JSON** downloads a snapshot for inspection. Reloading the page starts with the included Kestrel model. Changing panels or switching workspaces within a session preserves edits.
+Profiles, favourites, saved macros and reference display settings also use local browser storage. Undo history stays in the open project. Changing panels or switching workspaces preserves edits.
+
+**File → Open Recent** lists up to eight named local snapshots and separate recovery copies. An unsaved edit queues a local update after 350 ms of inactivity. Each editor tab has its own recovery slot. Returning to the editor offers the latest unsaved copy. Recover it and choose Save As to keep a file. The trash icon removes a browser copy after confirmation and leaves files on disk alone.
+
+Storage uses IndexedDB with a local storage fallback. If both fail, recent projects are held in memory until the page closes. Clearing browser data, moving the offline file or closing a tab before a write completes can make recovery unavailable. Keep a saved file for work you want to retain.
 
 ## Build and check
 
@@ -133,4 +169,4 @@ for suite in prototypes/workspace/qa/*.cjs; do
 done
 ```
 
-The builder stages the shared editor and the workspace entry together in a temporary directory. The output under `prototypes/workspace/dist` includes the standalone file and a static site. The browser check exercises both variants in Chromium, serving the static files under a simulated subpath. Other checks cover menu defaults, settings, layout migration, storage failure, command targeting, profile imports, macros, workspace restoration, all three Command Line placements, view targeting, gizmo interaction, rolled voxel picking, rendered scale, linked cameras, shared ghost previews, reference alignment, exported voxel edits and Undo. Touch is emulated and gamepad data is simulated. Physical devices and other browser engines still need review.
+The builder stages the shared editor and the workspace entry together in a temporary directory. The output under `prototypes/workspace/dist` includes the standalone file and a static site. The browser check exercises both variants in Chromium, serving the static files under a simulated subpath. The document checks exercise first-voxel placement, custom dimensions, Clear and Undo, saving, reopening, recovery, invalid files and editable references. They use real downloads and uploads plus simulated native picker handles. Other checks cover menu defaults, settings, layout migration, storage failure, command targeting, profile imports, macros, workspace restoration, all three Command Line placements, view targeting, gizmo interaction, rolled voxel picking, rendered scale, linked cameras, shared ghost previews, reference alignment, exported voxel edits and Undo. Touch is emulated and gamepad data is simulated. Physical devices and other browser engines still need review.

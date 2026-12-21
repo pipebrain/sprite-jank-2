@@ -2,7 +2,7 @@ import React,{useContext} from 'react';
 import {
   Undo2,Redo2,Download,Maximize2,Minimize2,Check,Upload,Plus,RotateCcw,BookOpen,
   Box,FileText,MousePointer2,Menu,Search,Settings2,Minimize,SlidersHorizontal,SquareTerminal,PanelsTopLeft,
-  PanelBottom,History,Fullscreen,Shrink,Axis3D
+  PanelBottom,History,Fullscreen,Shrink,Axis3D,FilePlus2,FolderOpen,Save,SaveAll,Trash2,Grid3X3,FlaskConical
 } from 'lucide-react';
 import {Logo} from './brand.jsx';
 import {IconButton,save} from './studio.jsx';
@@ -37,15 +37,20 @@ export function AppBar(){
   const {stack,busy,doc,desk,popup,compact,run,shortcut,prefs}=s;
   const undo=()=>run('history.undo'),redo=()=>run('history.redo');
   const noUndo=busy||!stack.past.length,noRedo=busy||!stack.future.length,noExport=busy||doc.blocked;
+  const operation=(label,Icon,id)=>[label,Icon,()=>run(id),busy,shortcut(id)];
   const file=[
-    ['Import PNG',Upload,()=>run('file.import'),busy],['Export JSON',Download,()=>run('file.export'),noExport],null,
-    ['Restore clean example',RotateCcw,()=>run('file.clean'),busy],['Try shifted side',Box,()=>run('file.shift'),busy]
+    operation('New…',FilePlus2,'file.new'),operation('Open…',FolderOpen,'file.open'),
+    operation('Open Recent…',History,'file.recent'),null,
+    operation('Save',Save,'file.save'),operation('Save As…',SaveAll,'file.saveAs'),null,
+    operation('Import Reference Image (PNG)…',Upload,'file.import'),['Export JSON',Download,()=>run('file.export'),noExport],null,
+    ['Examples',Box,[operation('SJ2 Cube',Box,'file.cube'),operation('Kestrel',FlaskConical,'file.clean')],busy]
   ];
   const preferences=['Settings…',Settings2,()=>run('settings.open')];
-  const edit=[['Undo',Undo2,undo,noUndo,shortcut('history.undo')],['Redo',Redo2,redo,noRedo,shortcut('history.redo')],null,preferences];
+  const edit=[['Undo',Undo2,undo,noUndo,shortcut('history.undo')],['Redo',Redo2,redo,noRedo,shortcut('history.redo')],null,operation('Clear Scene…',Trash2,'edit.clear'),null,preferences];
   const search=['Search commands…',Search,()=>run('panel.commandList'),false,shortcut('panel.commandList')];
   const line=['Enter command…',SquareTerminal,()=>run('commands.open'),false,shortcut('commands.open')];
   const help=[
+    ['Tutorials',BookOpen,[operation('Reference Alignment',FlaskConical,'file.shift')]],
     ['Arrange panels',MousePointer2,()=>run('help.layout')],
     ['Reconstruction guide',BookOpen,()=>run('help.open'),false,shortcut('help.open')],
     ['Notices',FileText,()=>save('NOTICES.txt',notices,'text/plain')]
@@ -55,7 +60,7 @@ export function AppBar(){
     const items=visibility.map(([key,label,Icon])=>[label,Icon,()=>run('interface.'+key),false,null,prefs[key]]);
     items.splice(1,0,['Customize status bar…',SlidersHorizontal,()=>run('interface.statusSettings')],null);
     items.push(['Compact interface',Minimize,()=>run('interface.density'),false,null,prefs.density==='compact'],
-      null,line,search,['Command Line settings…',Settings2,()=>run('interface.commandSettings')]);
+      null,['Grid and snap…',Grid3X3,()=>run('grid.settings')],line,search,['Command Line settings…',Settings2,()=>run('interface.commandSettings')]);
     if(compact&&s.target)items.push(['Navigation gizmo settings…',Axis3D,()=>s.dialog({gizmo:s.target})]);
     if(!compact)items.push([max?'Restore active window':'Maximize active window',max?Minimize2:Maximize2,
       ()=>run('window.maximize'),!desk.api?.activePanel]);
@@ -73,7 +78,9 @@ export function AppBar(){
       onClick={e=>popup(e,[line,search,null,...edit,null,...file,null,...help])}/>}
     <nav>{menus.map(([name,click])=>
       <button key={name} aria-haspopup="menu" onClick={click}>{name}</button>)}</nav>
-    <div className="project"><Box size={16}/>Kestrel</div>
+    <div className="project" title={s.projectName+(s.dirty?' · Unsaved changes':'')}>
+      <Box size={16}/><span>{s.projectName}</span>{s.dirty&&<b aria-label="Unsaved changes">*</b>}
+    </div>
     {prefs.searchButton&&<button className="search-launch" aria-label="Search commands" title="Open Command List"
       onClick={()=>run('panel.commandList')}>
       <Search/><span>Search commands</span>{shortcut('panel.commandList')&&<kbd>{shortcut('panel.commandList')}</kbd>}
