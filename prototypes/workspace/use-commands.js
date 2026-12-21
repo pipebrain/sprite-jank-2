@@ -135,6 +135,8 @@ export function useCommands(s,tools,paused){
     return '';
   }
   function runAt(id,key,...args){
+    if(desk.editingSheet&&(key==='history.undo'||key==='history.redo'))
+      key=key==='history.undo'?'sheet.undo':'sheet.redo';
     const command=byId.get(key);
     let error=reason(command,id);
     if(!error&&command.args&&!command.defaults&&!args.length)error='Enter '+command.args+'.';

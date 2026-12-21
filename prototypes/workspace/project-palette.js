@@ -84,7 +84,31 @@ export function writePLAYPAL({palette,names}){
   return Uint8Array.from(palette.slice(1).flatMap(rgb));
 }
 
-export function extractPalette(images){
+// When reducing a painted sprite, frequent shades alone can all be close
+// together. Start with the most common colour. Repeatedly add a source
+// colour far from its nearest match, giving common shades extra weight.
+function spreadColours(colours,counts){
+  const weights=Float64Array.from(colours,c=>Math.sqrt(counts.get(c)));
+  const nearest=new Float64Array(colours.length).fill(Infinity);
+  let next=0;
+  for(let i=1;i<weights.length;i++)if(weights[i]>weights[next])next=i;
+  const selected=[];
+  while(selected.length<256){
+    const c=colours[next],r=c>>16,g=c>>8&255,b=c&255;
+    selected.push(c);
+    let best=0;
+    for(let i=0;i<colours.length;i++){
+      const v=colours[i];
+      const d=((v>>16)-r)**2+((v>>8&255)-g)**2+((v&255)-b)**2;
+      nearest[i]=Math.min(nearest[i],d);
+      const score=nearest[i]*weights[i];
+      if(score>best){best=score;next=i;}
+    }
+  }
+  return selected;
+}
+
+export function extractPalette(images,{spread=false}={}){
   const counts=new Map();
   for(const rgba of Array.isArray(images)?images:[images]){
     check((rgba instanceof Uint8ClampedArray||rgba instanceof Uint8Array)&&
@@ -97,8 +121,11 @@ export function extractPalette(images){
   }
   check(counts.size,'The image has no visible colours.');
   // Map insertion order and stable sort break frequency ties by first appearance.
-  const colours=[...counts.keys()];
-  if(counts.size>256)colours.sort((a,b)=>counts.get(b)-counts.get(a));
+  let colours=[...counts.keys()];
+  if(counts.size>256){
+    if(spread)colours=spreadColours(colours,counts);
+    else colours.sort((a,b)=>counts.get(b)-counts.get(a));
+  }
   const selected=colours.slice(0,256).map(hex);
   return {palette:['#00000000',...selected],names:['Empty',...selected],count:counts.size};
 }

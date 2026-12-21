@@ -1,6 +1,6 @@
 # Sparse voxel storage and the 512³ workspace
 
-**Status — planned.** The current editor creates 128³ empty projects. Develop and verify the 512³ workspace before starting the [UX atlas](MILESTONES.md#workspace-work-before-the-ux-atlas). The storage layout and performance targets below are proposals to test during implementation.
+**Status — planned for 2B.** The current editor creates 128³ empty projects. Use the [2A scene ownership model](VARIANTS.md#2a--scene-ownership) and verify the 512³ workspace before the [UX atlas](MILESTONES.md#workspace-work-before-the-ux-atlas). The chunk layout and performance targets below are proposals to test during implementation.
 
 ## What artists should experience
 
@@ -20,22 +20,22 @@ The [project file](../../../prototypes/workspace/project-file.js) already stores
 ### 1. Establish a reference and build the voxel index
 
 - [ ] Capture deterministic edit sequences, final voxel lists, camera picks and exact and shaded PNG pixels from the current build. Record timing and memory for empty, compact, scattered and densely painted 128³ scenes with one and four views.
-- [ ] Introduce a document-owned index with explicit dimensions, lookup, occupied count, occupied bounds, ordered iteration, region queries and atomic patches. Run it alongside the existing implementation in tests. A missing position reads as empty without allocating storage.
+- [ ] Give each geometry asset a local sparse index with explicit dimensions, lookup, occupied count, occupied bounds, ordered iteration, region queries and atomic patches. Scene objects reference assets and place them with transforms. Use a scene index for spatial queries without merging overlapping objects. Run the single-object case alongside the existing implementation in tests. A missing position reads as empty without allocating storage.
 - [ ] Start with 16³ chunks. Use compact local coordinate and slot pairs for lightly populated chunks. Promote busy chunks to typed arrays at a measured threshold. Slot 0 is empty and slot 256 is paintable. Reclaim empty chunks and update bounds when an outer voxel disappears.
 - [ ] Exercise chunk seams, odd dimensions and one voxel in each of 32³ chunks. Allocating a full 16³ array for every touched chunk would use 256 MiB for just 32,768 scattered voxels with slot 256.
 
 ### 2. Move editing, history and files onto the index
 
 - [ ] Replace full-volume lookups in [model edits](../../../prototypes/gate1/model.js) and [workspace editing](../../../prototypes/workspace/editing.jsx). Share unchanged chunks across the 64 history steps. Preserve base colours, deletion overrides, palette remapping, single-step strokes, undo, redo and no-op behaviour.
-- [ ] Validate incoming coordinates, duplicates, palette slots and merged occupancy using the candidate's dimensions before activating it. Remove volume-sized scratch buffers from load, save, autosave and recovery. Preserve v1 snapshots and v2 projects, including guide RGBA and offsets. Document that older builds reject files over their volume limit.
-- [ ] Separate axis limits from resource limits. Initially retain 2,097,152 as an independent cap for each of live voxels, base entries and edit overrides. Retain the 80 MiB file cap, the separate 2,097,152-pixel palette extraction budget, 4 MiB per reference PNG and 2,048 pixels per exported frame side. Test the limits against actual memory use before release.
+- [ ] Validate coordinates and duplicates within each asset, then validate scene references, transforms, palette slots and resource budgets before activation. Allow different objects at the same world coordinate. Count shared geometry once for storage and measure placed instances separately for rendering. Remove volume-sized scratch buffers from load, save, autosave and recovery. Read v1 snapshots and v2 projects as single-object scenes, including guide RGBA and offsets. Document that older builds reject files over their volume limit.
+- [ ] Separate axis limits from resource limits. For the first tests, budget 2,097,152 each for live voxels, base entries and edit overrides across distinct assets in the project. Count a linked asset once and include a detached copy in the budget before committing it. Retain the 80 MiB file cap, the separate 2,097,152-pixel palette extraction budget, 4 MiB per reference PNG and 2,048 pixels per exported frame side. Measure source sheets, saved recipes and retained candidate data separately. Check the full serialized size before saving and memory before accepting results. The [1F storage policy](DESIGN_REVIEW.md#decisions-to-make-during-design) needs a prototype before these budgets become release limits.
 - [ ] Query intersecting occupied chunks for [box selection](../../../prototypes/workspace/voxel-tools.js). Preserve empty selection margins. Count output before allocating [scale and extrude previews](../../../prototypes/workspace/transform-geometry.js). Oversized operations must explain the limit and leave the model, selection and history untouched across pointer, keyboard, gamepad and commands.
 
 ### 3. Share geometry across views and export
 
-- [ ] Replace per-view volume buffers in [the renderer](../../../prototypes/gate1/viewport.js) with shared occupancy and surface data. Recompute affected faces and ambient occlusion across chunk faces, edges and corners. Keep camera state, drawing order, picking buffers and slice visibility local to each view. Skip shadow preparation for an empty scene.
+- [ ] Replace per-view volume buffers in [the renderer](../../../prototypes/gate1/viewport.js) with shared occupancy and surface data. Recompute affected faces and ambient occlusion across chunk faces, edges and corners. Share the editing slice, cursor, ghost and active tool across the workspace. Each view owns its camera, grid visibility, drawing order, clipping calculations and picking buffers. Resolve hits against the [instance and geometry revision](VARIANTS.md#2a--scene-ownership). Skip shadow preparation for an empty scene.
 - [ ] Make sprite export traverse occupied coordinates in the existing far-to-near order. Two voxels in opposite corners must never allocate or scan their entire bounding box. Compare exact palette and shaded output against the reference on all named views and a rolled orbit.
-- [ ] Exercise the larger size in test builds only. Verify grid edges, mirrored tools, slice picking, selection handles, shadows, ghost occlusion, shared cursor and linked camera scale in all four views. Keep dense reconstruction work confined to the fixed Kestrel example.
+- [ ] Exercise the larger size in test builds only. Verify grid edges, mirrored tools, slice picking, selection handles, shadows, ghost occlusion, shared cursor and linked camera scale in all four views. Keep dense reconstruction bounded to Kestrel and individual solver grids. A 512³ scene must never imply a 512³ field allocation per variant.
 
 ### 4. Frame the artwork and enable the new default
 
@@ -50,6 +50,7 @@ Run the [workspace suite](../../../prototypes/workspace/README.md#build-and-chec
 | Case | Required result |
 | --- | --- |
 | Empty 512³ and repeated Clear → Undo | Zero occupied chunks when empty. No volume-sized allocations, no idle scene redraws and no retained chunks after history releases them. |
+| Overlapping objects and linked branches | Use model-level fixtures in 2B and repeat through the [Outliner in 2C](VARIANTS.md#2c--assembly-and-editing). Moving or hiding one object reveals the other intact. Linked copies share geometry while keeping separate transforms. **Make Independent** isolates later edits. Undo and redo restore the links within a session. Saving and reopening preserve the resulting relationships. |
 | Single voxel, seams at 15/16 and opposite corners at 0/511 | Correct faces, shading, picking, counts, selection, colour 256 and exports. Reject coordinate 512. Erasing the last voxel permits immediate drawing again. |
 | Native PNG guides | Test a 36 × 87 sprite and 512 × 512 guides on all three planes. No growth prompt on the default grid. Save, recover and reopen with identical pixels and registration. |
 | Existing projects and examples | Round-trip 16³, 128³ and 512 × 512 × 8 projects, the SJ2 Cube and Kestrel. Match prior edits, deletion overrides, masks, reconstruction scores and exported pixels. |

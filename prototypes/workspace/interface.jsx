@@ -1,8 +1,8 @@
 import React,{useContext} from 'react';
 import {
-  Undo2,Redo2,Download,Maximize2,Minimize2,Check,Upload,Plus,RotateCcw,BookOpen,FileImage,
+  Undo2,Redo2,Download,Maximize2,Minimize2,Check,Upload,Plus,RotateCcw,BookOpen,FileImage,Scissors,
   Box,FileText,MousePointer2,Menu,Search,Settings2,Minimize,SlidersHorizontal,SquareTerminal,PanelsTopLeft,
-  PanelBottom,History,Fullscreen,Shrink,Axis3D,FilePlus2,FolderOpen,Save,SaveAll,Trash2,Grid3X3,FlaskConical,Crosshair,Palette as Swatches
+  PanelBottom,History,Fullscreen,Shrink,Axis3D,FilePlus2,FolderOpen,Save,SaveAll,Trash2,Grid3X3,FlaskConical,Crosshair,Palette as Swatches,Archive
 } from 'lucide-react';
 import {Logo} from './brand.jsx';
 import {IconButton,save} from './studio.jsx';
@@ -22,7 +22,7 @@ function windowItems({compact,desk,run,screen}){
   const ids=views.length?[...views,...kinds.slice(1)]:kinds;
   const items=[];
   for(const id of ids){
-    if(['references','history','console'].includes(id))items.push(null);
+    if(['references','history','console','sheets'].includes(id))items.push(null);
     const open=compact?screen===id:desk.api.getPanel(id);
     items.push([title(id),icons[kind(id)],()=>!compact&&isView(id)?desk.open(id):run('panel.'+id),
       false,open?<Check/>:null]);
@@ -36,13 +36,18 @@ export function AppBar(){
   const s=useContext(Session);
   const {stack,busy,doc,desk,popup,compact,run,shortcut,prefs}=s;
   const undo=()=>run('history.undo'),redo=()=>run('history.redo');
-  const noUndo=busy||!stack.past.length,noRedo=busy||!stack.future.length,noExport=busy||doc.blocked;
+  const noUndo=desk.editingSheet?!s.sheets.undo:busy||!stack.past.length;
+  const noRedo=desk.editingSheet?!s.sheets.redo:busy||!stack.future.length;
+  const noExport=busy||doc.blocked;
   const operation=(label,Icon,id)=>[label,Icon,()=>run(id),busy,shortcut(id)];
   const file=[
     operation('New…',FilePlus2,'file.new'),operation('Open…',FolderOpen,'file.open'),
     operation('Open Recent…',History,'file.recent'),null,
     operation('Save',Save,'file.save'),operation('Save As…',SaveAll,'file.saveAs'),null,
     operation('Import Reference Image (PNG)…',Upload,'file.import'),
+    operation('Sprite Processor…',Scissors,'file.processor'),
+    operation('Import game sprites…',Archive,'file.games'),
+    ['Reconstruct voxels…',Box,()=>run('sheet.reconstruct'),busy||!s.sheets.frame||s.sheets.processing],
     ['Export Sprite (PNG)…',FileImage,()=>run('file.sprite'),noExport||!s.cells.length,shortcut('file.sprite')],
     ['Export JSON',Download,()=>run('file.export'),noExport],null,
     ['Examples',Box,[operation('SJ2 Cube',Box,'file.cube'),operation('Kestrel',FlaskConical,'file.clean')],busy]
@@ -101,10 +106,12 @@ export function AppBar(){
   </header>;
 }
 
-const quick={viewport:'Model',tools:'Tools',settings:'Tool Settings',palette:'Colour'};
+const editorQuick={viewport:'Model',tools:'Tools',settings:'Tool Settings',palette:'Colour'};
+const sheetQuick={sheets:'Sheets',slicing:'Slice',sheet:'Preview',frames:'Frames',frame:'Frame',sheetOutput:'Output'};
 export function Compact(){
   const s=useContext(Session);
   const {screen,run,popup}=s;
+  const quick=s.desk.current.template==='processor'?sheetQuick:editorQuick;
   const Panel=components[screen],Model=components.viewport;
   // Commands and markers need a live camera even on a single-screen device.
   const paired=['cursor','ghost','console','commandList','commandHistory','macros'].includes(screen);

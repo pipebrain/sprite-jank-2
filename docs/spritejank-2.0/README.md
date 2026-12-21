@@ -1,6 +1,8 @@
 # SpriteJank 2.0 · Development and evidence
 
-The working branch `spritejank-2.0` starts at [v1 commit 663075b](https://github.com/pipebrain/SpriteJank/commit/663075b5193ee3f03c98ee205264377823c56b1e). The [v2 repository](https://github.com/pipebrain/sprite-jank-2) is public. Its `gh-pages` branch serves the [Kestrel preview](https://pipebrain.github.io/sprite-jank-2/) and [offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) from the verified Gate 1 build. Source pushes alone do not change the live preview. The original checkout on `main` and its projects were left intact. The [revision 3 design](SPRITEJANK_2_0_CODEX_HANDOFF.md) is preserved byte for byte from the handoff ZIP.
+The v2 work began on `spritejank-2.0` from [v1 commit 663075b](https://github.com/pipebrain/SpriteJank/commit/663075b5193ee3f03c98ee205264377823c56b1e). The [v2 repository](https://github.com/pipebrain/sprite-jank-2) is public. The source branch is `spritejank-2.0`. GitHub Pages serves the [workspace](https://pipebrain.github.io/sprite-jank-2/) and [offline ZIP](https://pipebrain.github.io/sprite-jank-2/Workspace.zip) from the root of `gh-pages`. The original [Kestrel preview](https://pipebrain.github.io/sprite-jank-2/Kestrel.html) and [Kestrel ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) remain available. The [workspace alpha](../../prototypes/workspace/README.md) has its own build and editable project format. The [revision 3 design](SPRITEJANK_2_0_CODEX_HANDOFF.md) is preserved byte for byte from the handoff ZIP.
+
+**Deployment caution.** The [inherited Pages workflow](../../.github/workflows/pages.yml) runs on pushes to `main` or manual dispatch and attempts to deploy the v1 studio from `src/sprite_gen/static`. It does not build the workspace or Kestrel. Check the intended artifact and publishing configuration before a release.
 
 **M1 Gate 1 passed on Dec 20.** The [Kestrel editor](../../prototypes/gate1/README.md) reconstructs an original humanoid from three PNGs, supports mask and voxel correction, and keeps silhouette agreement separate from 3D occupancy. The [browser checks](../../prototypes/gate1/evidence/browser.json) recovered the clean model exactly after realigning a shifted side image. Gate 2 covers part separation, rigging and a short walk.
 
@@ -11,6 +13,10 @@ The Gate 0 [Beacon Courier lab](../../prototypes/gate0/README.md) exported one r
 | Dec 20–21 | [v1 baseline and discrepancies](V1_AUDIT.md), [Froxel source map](FROXEL_MODULES.md), [FLARE animation and equipment](FLARE_AUDIT.md), local game downloads below. |
 | Dec 22–23 | [Two-day WASM experiment](FROXEL_SPIKE.md) completed Dec 20 once the network was available. One reconstruction kernel tested. |
 | Dec 24 | The WASM result supported starting [M1](planning/MILESTONES.md) early. Both Gate 0 runtime checks and Gate 1 reconstruction passed. |
+
+## Workspace roadmap
+
+Start with the [design review](planning/DESIGN_REVIEW.md) for the relationship between the original requirements, current editor and planned work. The [workspace milestone tracker](planning/MILESTONES.md#workspace-work-before-the-ux-atlas) separates implemented features from planned work. Interactive fusion is complete. Independent scoring comes next, followed by [reconstruction variants, Auto Solve and object assembly](planning/VARIANTS.md), including [sparse storage](planning/SPARSE_WORKSPACE.md). The [2D game test matrix](planning/GAME_TEST_MATRIX.md) tracks additional games before the UX atlas. These workspace milestones are separate from the M1 rigging gates.
 
 ## Local inputs
 

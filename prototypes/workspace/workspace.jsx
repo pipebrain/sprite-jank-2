@@ -22,6 +22,10 @@ import {GridSettings} from './grid-settings.jsx';
 import {SpriteExport} from './sprite-export.jsx';
 import {ReferenceImport} from './reference-import.jsx';
 import {ProjectPalette} from './palette-editor.jsx';
+import {useSheets} from './use-sheets.js';
+import {SheetGuide} from './sheet-panels.jsx';
+import {GameImport} from './game-import.jsx';
+import {Reconstruction} from './reconstruction.jsx';
 
 const theme={name:'Kestrel',className:'dockview-theme-dark',gap:4};
 const small=matchMedia('(max-width: 800px), (max-height: 455px)');
@@ -150,6 +154,8 @@ function LayoutHelp({dismiss}){
       <p>File → New creates an empty grid or a starter cube. Select Add and click on the grid to place the first voxel. In Orbit the grid crosses the 3D cursor at its Z height. Front and Back use its Y depth, Right and Left its X position. Change the plane, spacing or snapping in View → Grid and snap.</p>
       <p>File → Save keeps the project, palette, references and edits. Open Recent includes local recovery copies. Export JSON makes a portable snapshot. Kestrel is in File → Examples, with the alignment exercise under Help → Tutorials.</p>
       <p>File → Export Sprite (PNG) renders the whole model on transparency. Choose an angle, pixel dimensions and either viewport shading or exact palette colours. The selected viewport supplies the starting angle.</p>
+      <p>File → Sprite Processor opens a workspace for PNG sheets. Drop one or more images onto Sheet Preview, check the detected frames and export a ZIP. Save a recipe for each edited sheet before closing. A voxel project includes only guides you explicitly send to it.</p>
+      <p>File → Import game sprites opens a Doom, Freedoom or Chex WAD, DUKE3D.GRP or a FLARE mods folder. Pose views groups the directions for one pose. Step through poses with the arrows, or switch to Edit sheet to adjust rectangles and pivots. The Frames filter changes only what you see.</p>
       <p>File → Import Reference Image (PNG) accepts guides up to 512 × 512 pixels and 4 MiB. If a guide exceeds its plane, review the new dimensions before growing the grid or starting a new project. One Undo reverses a grid expansion and its import together.</p>
       <p>Edit → Project Palette lets you edit up to 256 swatches, choose Doom PLAYPAL or Kestrel, import a palette file or pull colours from a PNG. Editing a swatch recolours all voxels that use it. The PNG guide keeps its own colours. Type “palette” to open the editor.</p>
       <h3>Workspaces</h3>
@@ -221,7 +227,16 @@ function Workspace(state){
   function go(next){desk.current.screen=next;desk.queue();desk.publish();}
   function pin(index){desk.current.pinned=index;desk.queue();desk.publish();}
   const [menu,setMenu]=useState(null),[popupType,dialog]=useState(null);
-  const projects=useProjects({...state,replaceDocument:doc=>{
+  const sheets=useSheets(warn,files=>dialog({gameImport:true,files}));
+  const projects=useProjects({...state,showReconstruction:()=>{
+    dialog(null);
+    const layout=desk.items.find(tab=>tab.template==='layout');
+    if(layout)desk.switchTo(layout.id);
+    else desk.create('Model','layout');
+    if(compact)go('viewport');
+    else if(!desk.api.panels.some(panel=>isView(panel.id)&&panel.api.isVisible))desk.open('viewport');
+    warn('Voxel project created. Save to keep the editable model.');
+  },replaceDocument:doc=>{
     state.replaceDocument(doc);
     if(doc.example==='shifted'){
       const tutorial=desk.items.find(tab=>tab.template==='reconstruction');
@@ -241,7 +256,7 @@ function Workspace(state){
   useEffect(()=>{
     const resize=()=>{
       if(small.matches){
-        dialog(null);
+        dialog(current=>current?.reconstruct?current:null);
         desk.persist();
         desk.detach();
       }else desk.persist();
@@ -258,7 +273,7 @@ function Workspace(state){
     };
   },[desk]);
   const dismiss=()=>dialog(null);
-  const base={...model,...editing,pinned,pin,desk,popup,compact,screen,go,dialog,
+  const base={...model,...editing,pinned,pin,desk,popup,compact,screen,go,dialog,sheets,
     prefs,updatePrefs,temporary,resetInterface:()=>updatePrefs(interfaceDefaults),toggleFullscreen};
   const system=useCommands(base,actions,!!(menu||popupType||modal||projects.prompt||projects.working));
   const session={...base,...system};
@@ -267,6 +282,8 @@ function Workspace(state){
       data-density={prefs.density} data-line-mode={system.lineMode} aria-busy={model.busy}>
       <AppBar/>
       <WorkspaceTabs/>
+      {!modal&&<input hidden multiple type="file" accept="image/png" aria-label="Open sprite sheets" ref={sheets.picker}
+        onChange={e=>{sheets.add(e.target.files);e.target.value='';}}/>}
       {compact?<Compact key={desk.active}/>:<div className="desktop">
         <DockviewReact theme={theme} components={components} defaultTabComponent={PanelTab}
           singleTabMode="fullwidth" rightHeaderActionsComponent={Actions} watermarkComponent={Empty}
@@ -282,6 +299,9 @@ function Workspace(state){
       {modal==='import'&&<ReferenceImport session={session}/>}
       {popupType==='grid'&&<GridSettings session={session} dismiss={dismiss}/>}
       {popupType==='palette'&&<ProjectPalette session={session} dismiss={dismiss}/>}
+      {popupType?.sheetGuide&&<SheetGuide session={session} {...popupType.sheetGuide} dismiss={dismiss}/>}
+      {popupType?.gameImport&&<GameImport session={session} initial={popupType.files} dismiss={dismiss}/>}
+      {popupType?.reconstruct&&<Reconstruction session={session} initial={popupType.method} dismiss={dismiss}/>}
       {popupType?.sprite&&<SpriteExport session={session} source={popupType.sprite} dismiss={dismiss}/>}
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}

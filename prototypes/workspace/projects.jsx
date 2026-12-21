@@ -161,17 +161,18 @@ export function useProjects(state,notify){
   function install(next){
     dismiss();
     offerRecovery(null);
-    const {doc,handle=null,recovery=false,imported=false,fresh=false,reference}=next;
+    const {doc,handle=null,recovery=false,imported=false,fresh=false,reference,reconstructed=false}=next;
     replaceDocument(doc);
     if(reference!==undefined){
       state.pick(reference);
       guideNotice(reference);
     }
-    setFile({name:doc.name,saved:recovery||imported||reference!==undefined?null:doc,handle,needsName:!handle});
+    setFile({name:doc.name,saved:recovery||imported||reconstructed||reference!==undefined?null:doc,handle,needsName:!handle});
     store.clearRecovery().catch(failed);
     if(!recovery&&!imported&&!fresh)store.remember(doc).then(storageStatus).catch(failed);
     if(recovery)notify('Recovered local copy. Save As to keep it as a file.');
     if(imported)notify('Snapshot imported. Save As to keep a project file.');
+    if(reconstructed)state.showReconstruction();
   }
   // Read and validate candidates before asking to discard the current work.
   function replace(next){
@@ -247,6 +248,7 @@ export function useProjects(state,notify){
     <button onClick={()=>offerRecovery(null)} aria-label="Dismiss recovery suggestion"><X/></button>
   </div>;
   const newFromReference=(doc,reference)=>replace({doc,fresh:true,reference});
-  return {dirty,working,projectName:file.name,fileAction,importReference,newFromReference,
+  const newFromReconstruction=doc=>replace({doc,fresh:true,reconstructed:true});
+  return {dirty,working,projectName:file.name,fileAction,importReference,newFromReference,newFromReconstruction,
     prompt:prompt||problem,dialogContent,exportModel:()=>state.exportModel(file.name,encodeRGBA)};
 }

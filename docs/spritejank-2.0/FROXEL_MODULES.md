@@ -2,7 +2,7 @@
 
 Reviewed [Froxel 0.8.0 at dfefdb6](https://github.com/theromis/Froxel/tree/dfefdb6490011fe324f4585aac5e7e176ee4b982) on 2026-12-20 UTC. Paths below refer to that revision. The [browser spike](FROXEL_SPIKE.md) established parity for the registered row-mask reconstruction subset. The other rows describe source findings and proposed work. Froxel code is MIT licensed. See the [dependency inventory](../../prototypes/froxel-wasm/evidence/dependencies.tsv) for the separate crate licenses.
 
-**After the spike, evaluate part splitting and joint measurement first.** Both algorithms can work on integer coordinates without a running editor. Froxel defines `Cell` as `(i32, i32, i32)` in `src/state/mod.rs:13`. Keep a separate mapping from each input cell to its stable SpriteJank ID. Sort returned assignments by coordinate before comparing them.
+**For [M1 Gate 2](planning/MILESTONES.md#m1--first-vertical-slice-7), evaluate part splitting and joint measurement first.** Both algorithms can work on integer coordinates without a running editor. Froxel defines `Cell` as `(i32, i32, i32)` in `src/state/mod.rs:13`. Keep a separate mapping from each input cell to its stable SpriteJank ID. Sort returned assignments by coordinate before comparing them.
 
 ## Candidate code and boundaries
 

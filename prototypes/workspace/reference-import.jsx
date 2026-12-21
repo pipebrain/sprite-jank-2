@@ -6,7 +6,7 @@ import {maxGridAxis,validateReferenceFilename,validateSize} from './project-file
 import {growForReference,newReferenceSize,referenceSize} from './reference-grid.js';
 import {starter} from './projects.jsx';
 
-function GridOptions({session,index,image,back}){
+export function GridOptions({session,index,image,back}){
   const {doc,importReference,newFromReference,show}=session;
   const view=views[index];
   const grown=referenceSize(doc.size,index,image);
@@ -43,7 +43,7 @@ function GridOptions({session,index,image,back}){
           Use {extracted.count>256?'the 256 most frequent':extracted.count} PNG {extracted.count===1?'colour':'colours'} for the new palette</label>
       </div>
     </div>
-    <footer><button onClick={back}>Choose another PNG</button><button onClick={()=>show(null)}>Cancel</button></footer>
+    <footer>{back&&<button onClick={back}>Choose another PNG</button>}<button onClick={()=>show(null)}>Cancel</button></footer>
   </>;
 }
 

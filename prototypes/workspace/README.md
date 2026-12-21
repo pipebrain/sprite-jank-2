@@ -1,6 +1,6 @@
-# SpriteJank workspace trial
+# SpriteJank workspace alpha
 
-Open `dist/Workspace.html` in Chromium after building. The file runs offline. This branch also builds the [original Kestrel editor](../gate1/README.md) separately.
+Use the [web workspace](https://pipebrain.github.io/sprite-jank-2/), unzip the [offline build](https://pipebrain.github.io/sprite-jank-2/Workspace.zip) or open `dist/Workspace.html` in Chromium after building. The file runs offline. The [original Kestrel editor](../gate1/README.md) is a separate build. This guide describes the current workspace. [Reconstruction variants and linked objects](../../docs/spritejank-2.0/planning/VARIANTS.md) are planned.
 
 [Starter cube](evidence/starter.png) · [New project](evidence/new-project.png) · [First voxel](evidence/first-voxel.png) · [Kestrel](evidence/desktop.png) · [Four views](evidence/four-views.png) · [Settings](evidence/settings.png) · [Quick entry](evidence/omnibar.png) · [Compact view with Command List](evidence/compact.png) · [Controls](evidence/controls.png) · [Browser results](evidence/browser.json)
 
@@ -15,6 +15,142 @@ The editor starts with a solid orange **SJ2 Cube**. It occupies 16 × 16 × 16 c
 5. **Edit → Clear Scene** asks for confirmation, then removes the voxels and reference images while retaining dimensions and palette. One **Undo** restores them. Replacing a project starts fresh undo history and centres the cursor. An asterisk marks unsaved changes. New, Open, examples and tutorials offer Save, Discard and Cancel before replacing edits.
 
 The default file shortcuts are **Ctrl/Cmd + N**, **Ctrl/Cmd + O**, **Ctrl/Cmd + S** and **Ctrl/Cmd + Shift + S**. Browser-reserved shortcuts can take priority. The File menu and Command List offer the same operations.
+
+## Slice and review sprite sheets
+
+Choose **File → Sprite Processor** or enter `sprite processor` in the Command Line. This opens a workspace with six independent windows. The Window menu can also open any of them in an existing layout. On a narrow screen use the Sheets, Preview, Slice, Frames, Frame and Output buttons.
+
+1. Drop one or more PNGs onto **Sheet Preview**, or choose **Open sheets**. The **Sprite Sheets** list shows frame counts and flags warnings. Processing runs locally. Switching between sources keeps your edits.
+2. Inspect the numbered outlines and thumbnails. **Auto detect** looks for separate foreground shapes and groups nearby small details. It prefers transparency and can remove a consistent edge colour or repeating checkerboard. Review light highlights, shadows and detached weapons. **Keep original** disables background cleanup.
+3. For regular sheets, choose **Uniform grid** in **Slice Settings**. Set columns, rows, gap and outer margin in pixels. Empty cells keep their positions. For a single row of irregular poses, choose **Horizontal strip** and enter the expected count. It can split thin connections and warns about mismatches. It never duplicates a missing frame. **Slice sheet** replaces the current cuts and labels. Undo restores them.
+4. Drag a crop or its corners. Use **Draw frame** to add a rectangle or **Place pivot** to set its anchor. The wheel zooms and the middle button pans. The corresponding toolbar controls also work with touch. **Frame Properties** accepts exact source pixels from the top left. Pivot coordinates are relative to the crop, initially at its bottom centre, and can lie outside it. Fill in Pose and Angle when known. Use **Frames** to reorder or exclude entries. Overlapping detected crops can have separate pixel masks. Draw a manual rectangle to take all processed pixels in a region.
+5. In **Sheet Output**, set the nearest-neighbour scale for this sheet, or use **Fit 128** to shrink every crop by the same percentage. **Export PNG** writes the selected frame. **Export ZIP** writes included frames and a manifest with source rectangles, labels, pivots and scaled dimensions. **Export all sheets** in Sprite Sheets creates a numbered folder per source, even for duplicate filenames.
+6. For a guide, choose Front, Side or Top and click **Use as guide**. The scaled frame must fit within 512 × 512. The existing reference importer handles grid growth and new projects. Return to the model workspace to undo a guide import. Slicing alone leaves the voxel project unchanged.
+
+**Save recipe** downloads the current sheet's edits as a small `.slices.json` file. Reopen the original PNG and choose **Load recipe** to continue. The recipe checks dimensions and a fingerprint of decoded pixels. Keep the PNG and the recipe together. File → Save and project recovery cover the voxel project. Unsaved sheet edits last only for the current browser session.
+
+Undo and Redo follow the active sheet window. Each source keeps up to 32 edits. The Command Line also accepts `sheet select 2`, `sheet scale 50`, `sheet undo` and `sheet redo`.
+
+| Limit | Value |
+| --- | --- |
+| Open sheets | 64 PNGs, up to 32 MiB each |
+| Source dimensions | 8,192 px per side and 16,777,216 pixels per sheet |
+| Frames | 256 per sheet, 2,048 included per batch |
+| Output scale | 1–400% in whole percentages |
+| Output dimensions | 8,192 px per side and 8,388,608 pixels per frame |
+| ZIP | 33,554,432 output pixels across all included frames |
+
+## Import game sprites
+
+Choose **File → Import game sprites**, **Game sprites** in the Sprite Sheets window, or enter `import game sprites` in the Command Line. You can also drop a WAD, a Duke3D GRP or a set of animation TXT and PNG files onto Sheet Preview. The browser reads the selected files locally. Game files are not bundled with the editor.
+
+| Source | What to open | Example search |
+| --- | --- | --- |
+| Freedoom Phase 1 or 2 | One self-contained `.wad` containing sprite markers and PLAYPAL | `SKEL` in Phase 2 |
+| Doom, Doom II, Chex Quest 3, Heretic or Hexen | A single self-contained WAD with PLAYPAL | `GOR1` in Chex Quest 3 |
+| Duke Nukem 3D | `DUKE3D.GRP` containing the base palette and ART files | `LIZTROOP` or `Tile 1680` |
+| FLARE Empyrean Campaign | The `mods` folder containing `fantasycore` and `empyrean_campaign` | `skeleton_mage_boss run` |
+| FLARE equipment | The same folder, or one animation TXT plus its PNGs and any included definitions | `avatar/male/dagger run` |
+
+Open one WAD or GRP at a time, up to 128 MiB. The command aliases `import chex` and `import duke3d` open the same game browser. For FLARE, each PNG can be up to 32 MiB. Select up to 2,048 animation definitions, each up to 1 MiB and together up to 16 MiB.
+
+On macOS the FLARE folder is under `Flare.app/Contents/Resources/mods`. In the folder picker press **Cmd + Shift + G** to enter a full path. Selecting the full folder resolves inherited definitions, duplicate basenames and campaign overrides. For individual files choose **TXT + PNG**. When two different folders contain the same filename, use the folder picker to preserve the paths.
+
+1. Type a code, character name, equipment layer or clip into the search field. Click a row to preview its first pose. Click **Import sheet** for the current result or check several rows to import them together. The most recent catalog remains available until the editor closes or another source replaces it.
+2. **Pose views** shows all directions for one pose at a common scale and pivot. Use the arrows to move through poses while retaining the selected direction when available. A mirrored view and a reused rectangle are labelled because they share pixels with another slot. Artist changes to pose or angle labels affect grouping.
+3. **Edit sheet** opens the packed image for cropping and pivot edits. **Slice Settings** shows the original offsets, rotation or clip information. **Restore native frames** brings back the original order, labels, pivots and cuts. Each sheet has its own Undo.
+4. The **Frames** filter can isolate one pose across directions or one direction across time. It affects the filmstrip only. The eye button and **Include in ZIP** control export. The same PNG, ZIP, recipe and guide operations work as for other sheets. Import the same family, actor, animation, tile or clip before loading a game recipe.
+
+### What survives import
+
+**Doom.** Each family becomes an editable atlas. Rotation zero remains a single all-angle view. A second pose/rotation pair in a patch name supplies reflected pixels and can refer to a different pose. Its editable horizontal pivot is the crop width minus the source offset. The manifest preserves both original offsets, patch name and index, pose letter, rotation and mirror flag. Missing rotations stay missing. WAD patches alone do not specify animation timing.
+
+**Chex Quest 3.** The WAD importer also reads non-interlaced indexed PNG sprites whose visible palette entries agree with PLAYPAL. It preserves transparent indices, partial alpha and signed `grAb` offsets. To inspect one, select `GOR1` and advance to `GOR1D0`. Its pivot is (16, 38).
+
+**Save PLAYPAL** writes the first bank as a 768-byte `.lmp` for the project palette importer. A ZIP retains all 256 original colours in `source.origin.palette` and an `.idx` file alongside each PNG. Read one unsigned palette index per output pixel in row order. Use PNG alpha to determine transparency. This preserves duplicate palette entries and opaque index zero. Opening the sheet leaves the voxel project palette unchanged.
+
+**Duke Nukem 3D.** Open **Duke3D GRP** and search by actor, tile number or ART filename. For example, choose **Assault Trooper · LIZTROOP** to compare five original directions and three mirrors. **Reconstruct voxels** excludes mirrors by default. Only verified complete poses are grouped. Individual tiles remain available, including scenery and tiles outside the named actor sets. An ART animation is a sequence of distinct frames, each with one view. Its playback type and speed are in the manifest.
+
+The importer preserves ART tile numbers, offsets and source indices. It expands the six-bit VGA channels by multiplying by four and treats slot 255 as transparent. **Save RGB palette** downloads a 768-byte RGB `.pal` for the project palette importer. Exported ZIPs include pixel indices alongside the PNGs. The importer reads literal tile identifiers without running game scripts. This workflow produces sheets and voxel projects. It does not write GRP archives.
+
+**FLARE.** A sheet represents a clip and image, with time steps independent of direction slots. The importer reads packed rectangles, named image aliases, inherited definitions and regular grids. The manifest keeps clip duration, playback type, action markers, source image, original positions, offsets, subframe numbers, map directions and isometric screen directions where applicable. Loot and effects keep their slot numbers without assigning camera angles. Colour and alpha modifiers apply to exported pixels. Each layer stays separate for review. To generate voxels from a layer, select a frame and choose **Reconstruct voxels**.
+
+The FLARE 1.15 artwork uses straight 8-bit RGBA. The decoder preserves low-alpha colours before applying any tint. Other supported PNG formats use the browser decoder. Oversized atlases up to 8,192 px per side and 37,748,736 pixels split into windows of at most 16,777,216 pixels. The splitter keeps whole poses together. Window coordinates are local to Sheet Preview, while `frame.source` keeps original atlas coordinates. A single pose that exceeds the window budget produces an error. The regular ZIP budget still applies across the selected sheets.
+
+### Local release verification
+
+To repeat the [classic archive checks](qa/verify-classic-sources.mjs), supply your own files. Each argument is optional when testing a subset. The verifier compares the Chex PNG with independently decompressed indices and checks every Duke sheet against its source ART columns and palette.
+
+```sh
+node prototypes/workspace/qa/verify-classic-sources.mjs .local/games/*.WAD .local/games/DUKE3D.GRP
+```
+
+The five [WAD baselines](../../docs/spritejank-2.0/planning/GAME_TEST_MATRIX.md#baselines-to-rerun) yielded 821 families and 8,607 views. The Duke archive yielded 2,706 populated tiles, 62 ART animations and 64 complete poses across 10 actors. The 512 directional slots include 192 mirrors. These figures apply to the tested archives.
+
+From the repository root, use Node 22 or later and supply the original WADs and the extracted FLARE mods directory. The check reads local files without modifying them. The browser suite `qa/game-import.cjs` uses synthetic artwork and requires no game data.
+
+```sh
+node prototypes/workspace/qa/verify-game-sources.mjs \
+  .local/games/freedoom-0.13.0/freedoom1.wad \
+  .local/games/freedoom-0.13.0/freedoom2.wad \
+  .local/games/flare-1.15-sprites/mods
+```
+
+| Local release | Verified inventory |
+| --- | --- |
+| Freedoom 0.13.0 Phase 1 | 113 families, 853 sprite patches, 1,035 views including 182 mirrors |
+| Freedoom 0.13.0 Phase 2 | 140 families, 1,350 sprite patches, 1,730 views including 380 mirrors |
+| FLARE 1.15 | 330 definitions including two without images, 296 referenced PNGs, 1,980 clips and 70,897 frame slots across 1,998 review sheets |
+
+The release check compares patch pixels and palette indices for both WADs, and verifies the animation metadata and crop bounds for FLARE. During 1B a separate comparison against Pillow matched all 296 source images before tinting. Browser readback of the skeleton mage’s 64 running frames matched positions, pivots, alpha and visible RGB, including translucent pixels. See the [source records and credits](../../docs/spritejank-2.0/PROVENANCE.md) before distributing any game artwork.
+
+## Reconstruct voxels
+
+Select a frame in **Sprite Processor**. Open **Sheet Output → Reconstruct voxels** or **File → Reconstruct voxels**. On a phone, open **Output**. The Command Line accepts `sheet reconstruct` with an optional `hull`, `inflate` or `fusion` argument.
+
+1. **Choose one pose.** A named pose groups views of the same instant. Review their directions before solving. Blank frames are skipped. Mirrored or reused views start unchecked when independent views exist. An unlabelled sheet starts with the selected image as Front. For a five- or eight-image turnaround, choose whether the subject turns toward screen left or right after Front. Keep successive moments of an animation separate.
+2. **Register the views.** Use the checkboxes to include views. To combine separate PNGs, select a source sheet and frame, press **+**, then assign its direction. Each pivot points to the same place in space. Positive X and Y shifts move that image right and down in original pixels. For example, if the feet sit three pixels too high in Side, add 3 to its Y shift. Adjustments here leave the sheet cuts intact. **S · Front** looks from −Y and **W · Right** looks from +X at a figure facing screen left. Top and Bottom look along Z. FLARE starts at an estimated 30° elevation, which you can adjust.
+3. **Compare the candidates.** **Visual hull** keeps cells that project onto opaque pixels in every included view. It needs at least two nonparallel views. **Inflate** takes the radio-selected image as its front and adds symmetric depth, tapering toward the silhouette. Change **Inflate depth** to control its thickness in voxels. Switch methods without changing registration. Drag the preview to orbit, scroll or pinch to zoom, and Shift-drag to pan when zoomed in.
+4. **Check the fit.** The percentage divides matching silhouette pixels by the union of the input and projected silhouettes across included views. Teal marks matches, orange marks missing pixels and pink marks extra pixels. The extra count includes projections outside the image. Inspect narrow limbs, thin weapons and the back. Even perfect silhouette overlap can hide an incorrect interior. If the hull removes too much, align the views, exclude a conflicting view or try Inflate.
+5. **Keep the result.** **Download project** saves a standalone editable `.spritejank.json` without changing the current model. **Create project** opens the choice in Layout with up to four cells of editing room on each side. Unsaved work prompts for Save, Discard or Cancel. Use **File → Save** for the new model. Both paths keep coloured interior cells for carving. The project contains the resulting voxels and palette. To repeat the solve, also use **Save setup**. Reopen the same sheets, restore any custom cuts, pivots and background settings with their slice recipes, then **Load setup** in the dialog.
+
+**Grid limit** defaults to 64 and ranges from 8 to 128 per side. The solver reads the original crops before the Sheet Output scale, downsamples all included views at a common scale and keeps small sprites at native resolution. A setup holds up to ten frames totalling 33,554,432 source pixels. **Alpha cutoff** applies to the processed pixels. To recover faint pixels already removed during slicing, lower the cutoff in Slice Settings and slice again.
+
+Views sharing a Doom palette retain their indices, including opaque index zero. Other images keep up to 256 sampled colours. For larger colour sets, the palette balances frequency and RGB distance so rare highlights survive. The hull uses the view in which the voxel lies closest to a visible surface. Earlier views win ties.
+
+### Auto align and Fusion
+
+Select the radio button next to the view you want to keep fixed. Choose **Auto align** to search for whole-pixel shifts on the other views. The search leaves mirrored and reused frames fixed. It changes only the registration in the dialog, and applies offsets only when they improve the strict hull's combined silhouette fit at the selected grid limit. Use **Undo alignment** to restore the previous offsets. Check that feet, joints and asymmetric details still correspond. The search assumes the pose, directions, scale and elevation are correct.
+
+Select **Fusion** to experiment with the combined model. At zero inflation, softness and relief, and with no slice marks, the geometry matches the strict visual hull. Colour projection and the extra space around the model can differ. With a single image the starting shape is fully inflated.
+
+| Control | Effect |
+| --- | --- |
+| Inflation | Mix the hull with rounded depth from the radio-selected view. Start with small steps on thin characters. The other views locate the depth centre of the subject, which can be offset from its pivot. |
+| Softness | Round intersections of the two most restrictive silhouettes over 0–4 voxels. Check fingers and thin edges for erosion. |
+| Relief | Add up to 3 voxels of depth using brightness in the selected view near the surface. Leave at zero if painted highlights represent lighting. |
+| Slice mix | Vary the influence of marked cells from 0 to 100%. At 100% the marked fills and cuts are exact. Pins always apply. |
+| Crisp colours / Blend colours | Use the most face-on visible sample, or average visible colours weighted by the surface normal and map the result back to a project swatch. |
+
+Fusion works on a fixed grid. At its edges, oblique views or a thick inflated shape can be clipped. For a camera-local result use **Inflate**. Occluded pixels cannot paint over nearer surfaces. Interior cells and surfaces with no visible sample take colours from nearby occupied neighbours. An entirely unseen island gets a fallback swatch. Inspect the fallback count and rotate the preview before accepting. **Reset fusion sliders** preserves the slices and alignment.
+
+### Author a section
+
+1. Choose **Edit slices** in Fusion. The canvas looks down from +Z, with +X right and +Y up. Set the zero-based Z layer. The preview shows the current reconstruction with your marks drawn on top.
+2. Paint **Fill** to add solid cells or **Cut** to carve holes. Use **Inherit** to return cells to the solver. Enable **Pin** before painting to protect marks from the Slice mix slider. The editor keeps 32 undo steps per session.
+3. To replace a whole section, choose **Import mask** and select a PNG matching the displayed width × height, up to 4 MiB. Alpha below 128 cuts a cell. Alpha of 128 or higher fills it. Pin also applies to imported marks. Repeat on any Z layers, leaving unprovided sections free.
+4. **Apply slices** updates the 3D preview. Registration and grid controls stay fixed while slices exist so that edits keep their coordinates. To realign, use **Edit slices → Clear all → Apply slices**. Cancel discards pending section edits.
+5. **Save setup** preserves registration, method, sliders, colour mode and marked slices in a version 2 setup up to 3 MiB. **Load setup** also accepts version 1. Keep your original sheets and any custom slice recipes. Opening a voxel project preserves the resulting geometry and colours independently of the source files.
+
+### Check reconstruction locally
+
+Run the [verification script](qa/verify-reconstruction.mjs) without arguments for Kestrel. Add local game paths as below. Optional `--left sheet.png` or `--right sheet.png` arguments exercise five-view turnarounds. The [baseline and fusion comparisons](../../docs/spritejank-2.0/planning/RECONSTRUCTION_REFERENCES.md) explain the scores and limits. The browser tests in `qa/reconstruction.cjs` and `qa/fusion.cjs` create synthetic sheets and exercise both builds.
+
+```sh
+node prototypes/workspace/qa/verify-reconstruction.mjs \
+  .local/games/freedoom-0.13.0/freedoom2.wad \
+  .local/games/flare-1.15-sprites/mods
+```
 
 ## Export a sprite
 
@@ -62,7 +198,7 @@ Choose **Edit → Project Palette**, the palette icon in **Colour**, or **Menu �
 - **Edit a swatch** with the colour picker, six-digit hex field or name field. **Apply** updates every voxel using that slot, across all views. Add or remove swatches with the plus and trash buttons. Replacing a palette or removing a swatch matches existing colours to their nearest RGB values. The changes in one Apply are a single Undo step. Cancel discards the draft.
 - **Palette source** offers the original project palette, Kestrel, Doom PLAYPAL and colours extracted from a reference. The Doom preset uses [Freedoom Phase 2 bank 0](../../docs/spritejank-2.0/PROVENANCE.md), credited in the offline notices. Kestrel’s live reconstruction uses 12 colours. Changing that count requires opting into an editable scene with guides. Undo restores live reconstruction.
 - **Import** reads GIMP GPL, JASC PAL or raw RGB PAL/LMP (first 768-byte bank) up to 256 KiB. Select one or more PNGs to extract a shared palette for a sprite set, with the same per-image limits as reference guides and up to 2,097,152 pixels combined. Extraction keeps unique colours in first-seen order. If there are more than 256, it uses the 256 most frequent, breaking ties by first appearance. **New project from PNG** selects extraction by default. Growing an existing grid keeps its project palette.
-- **GPL** exports the displayed palette with names. **LMP** writes one 256-colour PLAYPAL bank. Both export the current draft without applying it.
+- **GPL** exports the displayed palette with names. **LMP** requires exactly 256 swatches and writes one PLAYPAL bank. Both export the current draft without applying it.
 
 New PNG guides retain the decoded RGBA pixels separately from the indexed mask. Palette changes leave the guide's original colours intact. The mask and palette extraction use pixels with alpha of at least 128. A manual mask stroke changes the corresponding guide pixels too. Project saves, recovery and JSON snapshots preserve this data. Earlier projects still open with their indexed masks. Reimport the source PNG to recover colours discarded by an older importer.
 
@@ -94,7 +230,7 @@ On small screens **Menu** contains the File and Edit actions. **View** also offe
 
 ## Choose a command target
 
-In Four views, click the **Front** title or camera controls. Its angle selector turns orange. Hover over **Right** and move to a tool. Press **/** and type `zoom 150`. Front zooms to 150% and Side stays at its own scale unless navigation is linked. The ghost preview still follows the pointer.
+In Four views, click the **Front** title or camera controls. Its angle selector turns orange. Hover over **Right** and move to a tool. Press **/** and type `zoom 150`. Front zooms to 150% and Right stays at its own scale unless navigation is linked. The ghost preview still follows the pointer.
 
 Each workspace remembers its selected camera. Click a window title or canvas, use that viewport’s controls, cycle with **V**, or use the **Target viewport** selector on the Command Line. If the camera is unavailable, the editor uses a visible viewport. With all views closed, workspace and model commands remain available.
 
@@ -105,6 +241,8 @@ Each workspace remembers its selected camera. Click a window title or canvas, us
 - With input focused, use the arrow keys to select one of up to five suggestions, **Tab** to complete, **Enter** to run and **Escape** to cancel. **Up** on an empty line recalls a previous command. Use **Down** to move forward again.
 
 Use **Settings → Commands** or the **…** menu on the line to choose placement. **Quick** opens on demand and closes after success. **Anchored** places a persistent line below the editor, even with the status bar hidden. **Docked** uses a movable window that you can group or split. All three use one draft and command history. Closing the docked window returns to Quick. The desktop and small-screen layouts remember placement separately for each workspace.
+
+Try these commands individually. The selection example assumes the original SJ2 Cube. The reference command needs a registered front guide.
 
 | Try this | Result |
 |---|---|
@@ -119,7 +257,7 @@ Use **Settings → Commands** or the **…** menu on the line to choose placemen
 | `view front` and then `reference 50` | Show the registered front image at 50% opacity |
 | `zoom 150` | Zoom the target camera and its linked peers |
 | `slice y 5` or `slice off` | Limit editing to one plane or return to the full volume |
-| `select box 0 0 0 16 16 24` | Select occupied voxels inside those bounds |
+| `select box 4 4 4 19 19 19` | Select all 4,096 voxels in the starter cube using inclusive bounds |
 | `workspace new "Armour"` | Create a tab from the current template |
 | `controls` | Open the active input profile |
 
@@ -144,9 +282,9 @@ The controller adapter reads browser-exposed buttons 0–16 and signed direction
 
 ## Set up a workspace
 
-Use **Layout** for a large model view with editing tools, **Reconstruction** to align images, or **Four views** to work from several angles. Each workspace has its own arrangement. They all edit the same project and share the active tool, brush, colour, selection, 3D cursor and undo history.
+The three initial tabs are **Layout** for a large model view with editing tools, **Reconstruction** for aligning images and **Four views** for working from several angles. Each workspace has its own arrangement. They all edit the same project and share the active tool, brush, colour, selection, 3D cursor and undo history.
 
-1. Click **+** beside the tabs to create a workspace from any of those templates or **Single viewport**. To start from an arrangement you have customized, use the active tab’s chevron and choose **Duplicate workspace**.
+1. Click **+** beside the tabs to create a workspace from any of those templates, **Single viewport** or **Sprite Processor**. To start from an arrangement you have customized, use the active tab’s chevron and choose **Duplicate workspace**. This copies the panels, cameras and links. Both tabs still edit the same model.
 2. Double-click a tab to rename it. Drag tabs to reorder them or use **Move left** and **Move right** in the tab menu. With a tab focused, use the arrow keys, Home or End to switch workspaces.
 3. Click the icon beside a panel title to change its type in place. Choose **3D Viewport** to make another view. The other panels can appear once per workspace. **Swap** trades places with a panel that is already open.
 4. **Reset to template** restores the active tab’s original arrangement and cameras. **Delete workspace** removes that tab. Both ask for confirmation and preserve the model. The last workspace cannot be deleted.
@@ -244,7 +382,7 @@ Choose **Erase** (3 or E), then choose **Mode** in **Tool Settings**. Picking Er
 | Connected colour | The clicked voxel and matching neighbours reached through shared faces | `erase connected` |
 | Matching colour | Every voxel of the sampled colour in scope, including disconnected and hidden patches | `erase matching` |
 
-Both colour modes sample the voxel you click. To remove a patch from just one face of the SJ2 cube, enable the corresponding slice first. Then use Box Select to narrow the area further if needed. An active selection limits both Erase and Paint. Connected colour cannot cross unselected cells. With Mirror enabled, a connected erase only starts at a reflected point if its colour matches the original. Matching colour already includes every match in scope.
+Both colour modes match the palette slot of the voxel you click. Two slots with identical RGB values count as different colours. To remove a patch from just one face of the SJ2 cube, enable the corresponding slice first. Then use Box Select to narrow the area further if needed. An active selection limits both Erase and Paint. Connected colour cannot cross unselected cells. With Mirror enabled, a connected erase only starts at a reflected point if its colour matches the original. Matching colour already includes every match in scope.
 
 You can also choose **Line** or **Rectangle** and set **Operation** to **Add**, **Paint** or **Erase**. Add places new voxels beside a face. Paint and Erase act on the occupied face. **Fill → Erase** is the same as **Erase → Connected colour**. The command equivalents include `line paint`, `rectangle erase` and `fill erase`.
 
@@ -286,7 +424,7 @@ Set visibility, style, size, corner and opacity in **Settings → Viewport**. Th
 
 ## Navigate and arrange panels
 
-- With the default controls, drag with Select or the middle mouse button to orbit. With rotation locked, those drags pan. Left-drag still paints, adds, erases, draws shapes or box-selects with the active tool. Shift-drag or Space-drag pans. Scroll to zoom at the pointer. Use the angle menu to jump to any of the six axis views. Each camera keeps its own angle, pan, zoom, lock and grid.
+- With the default controls, drag with **Select → Single** or the middle mouse button to orbit. With rotation locked, those drags pan. Left-drag still paints, adds, erases, draws shapes or box-selects with the active tool. Shift-drag or Space-drag pans. Scroll to zoom at the pointer. Use the angle menu to jump to any of the six axis views. Each camera keeps its own angle, pan, zoom, lock and grid.
 - Press **F** to focus the hovered cell or the cursor if there is no target. The focus button always targets the 3D cursor. Press **Home** to frame the model while preserving orientation.
 - To synchronize cameras, click the chain in **Front**, then **Right** and **Top**. The first view sets the zoom percentage and centre. All linked views use the same pixels per voxel, sized to fit the tightest visible panel at 100%. Panning across X in Front also moves Top. Panning along Z moves Right. Focus and framing apply to the linked group. Angles, rotation locks and grids stay independent. Leave Orbit unlinked to inspect the whole model, or add it to the same group. Click a chain again to return that view to its own scale.
 - Choose **Window → New 3D Viewport** to add a camera. Drag a title into the centre of another panel to group them as tabs or drop it at an edge to split them. Drag a divider to resize. Double-click a title to maximize it and press Escape to restore.
@@ -296,11 +434,17 @@ Set visibility, style, size, corner and opacity in **Settings → Viewport**. Th
 
 ## What persists
 
+| To keep | Save | To resume |
+| --- | --- | --- |
+| The editable model, palette, references and voxel edits | **File → Save** (`.spritejank.json`) | **File → Open**. A generated project contains the voxel result. It omits the source sheets, solver setup and candidate scores. |
+| Sheet cuts, pivots and labels | **Save recipe** (`.slices.json`) for each sheet | Reopen the same source and use **Load recipe**. |
+| Registration, method, fusion settings and marked slices | **Save setup** (`.reconstruction.json`) | Reopen the same sheets, restore their cuts and choose **Load setup**. Keep the original source files with these recipes. |
+
 When local storage is available, the browser remembers the tab order, active workspace and Kestrel cursor position. Each tab retains its panel groups, sizes, maximized panel, pinned reference, cameras and links. The first run imports the previous active layout and any separately saved layout, leaving both original records intact. Existing layouts gain the new windows as inactive tabs alongside their former parent. Any previously docked Colour and Tool Settings windows keep their positions. Closing a migrated window keeps it closed after reload. Storage for a standalone HTML file can depend on the browser and file location. If saving fails, the layouts remain usable until the page closes or reloads.
 
 Profiles, favourites, saved macros and reference display settings also use local browser storage. Undo history stays in the open project. Changing panels or switching workspaces preserves edits.
 
-**File → Open Recent** lists up to eight named local snapshots and separate recovery copies. An unsaved edit queues a local update after 350 ms of inactivity. Each editor tab has its own recovery slot. Returning to the editor offers the latest unsaved copy. Recover it and choose Save As to keep a file. The trash icon removes a browser copy after confirmation and leaves files on disk alone.
+**File → Open Recent** lists up to eight named local snapshots and separate recovery copies. An unsaved voxel project change queues a local update after 350 ms of inactivity. Recovery excludes sheet edits and reconstruction setups. Each editor tab has its own recovery slot. Returning to the editor offers the latest unsaved copy. Recover it and choose Save As to keep a file. The trash icon removes a browser copy after confirmation and leaves files on disk alone.
 
 Storage uses IndexedDB with a local storage fallback. If both fail, recent projects are held in memory until the page closes. Clearing browser data, moving the offline file or closing a tab before a write completes can make recovery unavailable. Keep a saved file for work you want to retain.
 

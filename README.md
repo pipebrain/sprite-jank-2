@@ -1,16 +1,24 @@
 # SpriteJank 2.0
 
-**Branch preview** — [Try the dockable workspace with new, save and open](prototypes/workspace/README.md) · [Preview the first voxel in four views](prototypes/workspace/evidence/first-voxel.png)
+**[Open the SpriteJank workspace](https://pipebrain.github.io/sprite-jank-2/)** · [Download the offline workspace](https://pipebrain.github.io/sprite-jank-2/Workspace.zip)
 
-**[Open Kestrel in your browser](https://pipebrain.github.io/sprite-jank-2/)** · [Download the offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) · [MIT license](LICENSE)
+**Workspace alpha** · [Build and open Workspace.html](prototypes/workspace/README.md#build-and-check) · [Artist guide](prototypes/workspace/README.md) · [Roadmap](docs/spritejank-2.0/planning/MILESTONES.md) · [Design review](docs/spritejank-2.0/planning/DESIGN_REVIEW.md)
+
+The workspace supports editable voxel projects, [sprite sheets and reconstruction](prototypes/workspace/README.md#reconstruct-voxels), [four synchronized views](prototypes/workspace/evidence/first-voxel.png) and PNG sprite export. Keep the source sheets, slice recipes and reconstruction setup alongside the voxel project to repeat a solve.
+
+**Try a game sprite** · Choose **File → Import game sprites** and select a local Doom or Chex WAD, Duke Nukem 3D GRP or FLARE animation. Review the pose and choose **Reconstruct voxels**. Source artwork stays on your device. See [supported inputs](prototypes/workspace/README.md#import-game-sprites).
+
+## Kestrel standalone preview
+
+**[Open Kestrel in your browser](https://pipebrain.github.io/sprite-jank-2/Kestrel.html)** · [Download the offline ZIP](https://pipebrain.github.io/sprite-jank-2/Kestrel.zip) · [MIT license](LICENSE)
 
 Kestrel is a browser-based voxel editor. Start with the included robot or bring your own transparent PNGs. Align front, side and top views, edit the reconstructed model, and export a JSON snapshot. The editor processes your images locally. No sign-in or API key is required.
 
-[![Kestrel with three reference images, the reconstructed robot and its silhouette scores](prototypes/gate1/evidence/desktop.png)](https://pipebrain.github.io/sprite-jank-2/)
+[![Kestrel with three reference images, the reconstructed robot and its silhouette scores](prototypes/gate1/evidence/desktop.png)](https://pipebrain.github.io/sprite-jank-2/Kestrel.html)
 
 **Try it** — Drag the model to rotate it. Select **Try shifted side**, then set the side view’s **Y** offset to **3** and press Enter. Watch the missing pixels disappear.
 
-**Offline use** — Unzip the download and open `Kestrel.html` in Chromium. Edits stay in memory until you close the page. The preview exports JSON for inspection. Project reloading and animation are planned for later milestones.
+**Offline use** — Unzip the download and open `Kestrel.html` in Chromium. Edits stay in memory until you close the page. The preview exports JSON for inspection. The separate workspace can open that snapshot and save an editable project. Kestrel itself has no project loader or animation editor.
 
 [Editor guide and build instructions](prototypes/gate1/README.md) · [Development notes](docs/spritejank-2.0/README.md) · [Original SpriteJank v1](https://github.com/pipebrain/SpriteJank)
 

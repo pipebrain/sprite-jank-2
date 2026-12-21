@@ -1,14 +1,15 @@
 import React,{useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {
   PanelsTopLeft,Scan,LayoutGrid,PanelRight,Plus,ChevronDown,Copy,Pencil,Trash2,
-  ArrowLeft,ArrowRight,RotateCcw
+  ArrowLeft,ArrowRight,RotateCcw,Scissors
 } from 'lucide-react';
 import {Dialog,IconButton} from './studio.jsx';
 import {Session} from './panels.jsx';
 import {templates,suggestName} from './layout.js';
 
-const icons={layout:PanelRight,reconstruction:PanelsTopLeft,quad:LayoutGrid,single:Scan};
+const icons={layout:PanelRight,reconstruction:PanelsTopLeft,quad:LayoutGrid,single:Scan,processor:Scissors};
 const descriptions={
+  processor:'Slice PNG sheets, review frames and export sprites',
   layout:'Model, tools, tool settings and colour',
   reconstruction:'Reference images, editing and alignment',
   quad:'Orbit, front, side and top views',

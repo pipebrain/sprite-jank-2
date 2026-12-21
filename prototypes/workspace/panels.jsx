@@ -2,7 +2,7 @@ import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {
   Box,Layers,History,SlidersHorizontal,Palette as Swatches,Upload,Crosshair,BoxSelect,Boxes,Clock3,Workflow,ScanLine,Search,ListChecks,
   Grid3X3,Focus,Minus,Plus,TriangleAlert,Mouse,ChevronDown,Check,Undo2,Redo2,
-  PencilRuler,Lock,LockOpen,Scan,RotateCcw,Link2,SquareTerminal,Settings2,Image
+  PencilRuler,Lock,LockOpen,Scan,RotateCcw,Link2,SquareTerminal,Settings2,Image,Images,Scissors,Film,Archive,Crop
 } from 'lucide-react';
 import {ReferenceList,IconButton} from './studio.jsx';
 import {createViewport,isStrokeTool} from './viewport.js';
@@ -17,11 +17,14 @@ import {cameraLabels,flipAxes} from './commands.js';
 import {fitLinkedViews,navigate} from './navigation.js';
 import {TransformHandles} from './transform-handles.jsx';
 import {describe} from './precision.js';
+import {Sources,SliceSettings,FrameList,FrameDetails,SheetOutput} from './sheet-panels.jsx';
+import {SheetPreview} from './sheet-preview.jsx';
 
 export const Session=createContext(null);
 export const icons={tools:PencilRuler,viewport:Box,references:Layers,properties:SlidersHorizontal,palette:Swatches,history:History,
   settings:Settings2,console:SquareTerminal,cursor:Crosshair,ghost:BoxSelect,silhouettes:ScanLine,
-  occupancy:Boxes,commandList:ListChecks,commandHistory:Clock3,macros:Workflow};
+  occupancy:Boxes,commandList:ListChecks,commandHistory:Clock3,macros:Workflow,
+  sheets:Images,slicing:Scissors,sheet:Image,frames:Film,frame:Crop,sheetOutput:Archive};
 
 function References(){
   const state=useContext(Session);
@@ -211,6 +214,8 @@ function SceneViewport({api:{id}}){
 }
 
 export const components={
+  sheets:windowFor(Sources),slicing:windowFor(SliceSettings),sheet:windowFor(SheetPreview),
+  frames:windowFor(FrameList),frame:windowFor(FrameDetails),sheetOutput:windowFor(SheetOutput),
   viewport:Viewport,tools:windowFor(ToolPanel),settings:windowFor(ToolSettings),palette:windowFor(Colours),
   cursor:windowFor(CursorPanel),ghost:windowFor(GhostPanel),references:References,properties:windowFor(Alignment),
   silhouettes:windowFor(Silhouettes),occupancy:windowFor(Occupancy),history:Steps,console:Console,

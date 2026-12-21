@@ -2,7 +2,7 @@
 // Parsing is deliberately limited to named operations and typed arguments.
 import {inside,size} from './model.js';
 import {names,palette} from './generated.js';
-import {kinds,title} from './layout.js';
+import {kinds,title,suggestName} from './layout.js';
 import {cameraPlane} from './viewport.js';
 import {toggleNavigation,cameraLabels} from './navigation.js';
 import {exportSprite,parseSprite} from './sprite-export.jsx';
@@ -12,7 +12,7 @@ import {commitPalette,editSwatch,replacePalette,sourcePalette} from './palette-a
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
-  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2,RotateCw,RotateCcw,Repeat2,FileImage
+  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2,RotateCw,RotateCcw,Repeat2,FileImage,Scissors
 } from 'lucide-react';
 
 const axes='xyz',sizes=[1,3,5,7];
@@ -158,6 +158,37 @@ export function createCommands(s,tools){
     ()=>s.dialog('grid'),{aliases:['grid and snap','grid snap']});
   global('file.import','Import Reference Image (PNG)','File · Import a PNG reference image.',
     ()=>s.show('import'),{disabled:busy,aliases:['import png']});
+  global('file.processor','Sprite Processor','File · Slice PNG sheets and export individual frames.',()=>{
+    const tab=desk.items.find(t=>t.template==='processor');
+    if(!tab)desk.create(suggestName(desk.items,'Sprite Processor'),'processor');
+    else {
+      desk.switchTo(tab.id);
+      if(compact)s.go('sheet');
+      else desk.open('sheet');
+    }
+  },{icon:Scissors,disabled:busy,aliases:['sprite processor','import sprite sheet','slice sheet']});
+  const sheets=s.sheets;
+  global('file.games','Import game sprites','File · Browse Doom or Chex WADs, Duke3D GRPs and FLARE animations.',
+    ()=>sheets.openGames(),{icon:Image,disabled:busy,aliases:['import game sprites','import wad','import freedoom','import doom','import chex','import grp','import duke','import duke3d','import flare']});
+  const needSheet=!sheets.sheet||sheets.processing?'Open a PNG and wait for slicing to finish.':'';
+  workspace('sheet.reconstruct','Reconstruct voxels','Align the current pose and compare Visual hull, Inflate and Fusion.',
+    (_,method)=>s.dialog({reconstruct:true,method}),{icon:Box,disabled:busy||needSheet||(!sheets.frame?'Select a frame first.':''),
+      aliases:['reconstruct','reconstruct voxels','voxelize'],args:'[hull | inflate | fusion]',defaults:true,
+      parse:options(['hull','inflate','fusion']),example:'sheet reconstruct fusion'});
+  workspace('sheet.undo','Undo sheet edit','Restore the previous crops, labels or scale on this sheet.',
+    ()=>sheets.step(),{icon:Undo2,disabled:sheets.undo?'':'No sheet edit to undo.'});
+  workspace('sheet.redo','Redo sheet edit','Reapply a change to this sheet.',
+    ()=>sheets.step('future'),{icon:Redo2,disabled:sheets.redo?'':'No sheet edit to redo.'});
+  for(const [name,label,description,unit,max,apply] of [
+    ['select','Select frame','Select a frame by its current order.','frame number',sheets.sheet?.frames.length,n=>sheets.select(n-1)],
+    ['scale','Sheet output scale','Scale every crop on this sheet for output.','percent',400,n=>sheets.change({scale:n})]
+  ])workspace('sheet.'+name,label,description,(_,n)=>apply(n),{
+    icon:Scissors,disabled:needSheet||(!max?'Create a frame first.':''),args:unit,
+    parse:text=>{
+      if(!/^\d+$/.test(text)||+text<1||+text>max)fail('Use a whole '+unit+' from 1 to '+max+'.');
+      return [+text];
+    }
+  });
   global('palette.open','Project Palette','Edit · Manage colours, load presets, extract colours and import or export palette files.',
     ()=>s.dialog('palette'),{icon:Palette,disabled:busy,aliases:['palette','project palette']});
   edit('palette.set','Edit swatch','Recolour every voxel using a project palette slot.',

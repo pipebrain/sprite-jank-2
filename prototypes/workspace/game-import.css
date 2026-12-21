@@ -1,0 +1,82 @@
+dialog:has(.game-library){width:min(814px,95vw);max-height:94dvh;background:#191e26}
+.game-library{display:flex;flex-direction:column;gap:12px;padding:16px 20px 0;overflow:hidden;color:var(--text)}
+.game-library small,.game-library p,.game-heading span{font-size:12px;color:var(--soft);line-height:1.45;overflow-wrap:anywhere}
+.game-library [role=alert],.game-warnings{color:#ffc18e}
+.game-library [role=alert],.game-library [role=status]{padding-bottom:16px}
+.game-library button{font-size:13px}
+.game-choices,.game-heading,.game-search{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.game-choices button{flex:1;padding:0 10px;height:36px}
+.game-choices svg{height:16px;width:16px}
+.game-instructions{padding:0 0 18px;max-width:64ch;overflow:auto}
+.game-instructions h3{font-size:14px;margin:12px 0 5px}
+.game-instructions small{display:block;border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
+.game-heading{justify-content:space-between}
+.game-heading strong{font-weight:600;overflow-wrap:anywhere}
+.game-search{position:relative}
+.game-search svg{position:absolute;left:10px;color:var(--soft)}
+.game-search input{flex:1;min-width:0;width:auto;height:34px;padding:6px 8px 6px 34px;color:white;background:#10141a;border:1px solid #3f4b57;border-radius:4px}
+.game-search button{font-size:12px;color:#ffb280}
+.game-warnings{font-size:12px;max-height:72px;overflow:auto}
+.game-warnings summary{cursor:pointer}
+.game-browse{height:clamp(230px,48dvh,445px);display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.game-results,.game-preview{min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.game-results{padding-right:5px}
+.game-results>div{display:flex;align-items:center;gap:7px;border:1px solid transparent;border-radius:5px;padding:0 7px}
+.game-results>div:hover{background:#222b36}
+.game-results input{width:15px;height:15px;accent-color:var(--orange);flex-shrink:0}
+.game-results button{display:block;min-width:0;width:100%;height:auto;text-align:left;padding:7px 3px}
+.game-results b,.game-results small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:500}
+.game-results small{font-size:11px;font-family:var(--mono);margin-top:4px}
+.game-results .is-current,.game-results .is-current:hover{background:#392b23;border-color:#985e37}
+.game-results .is-current button,.game-results .game-more{color:#ffb378}
+.game-preview{display:flex;flex-direction:column;gap:8px;padding:14px;background:#11151b;border:1px solid var(--line);border-radius:7px}
+.game-preview strong{font-size:14px;overflow-wrap:anywhere}
+.game-samples{flex:1;display:grid;gap:3px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(65px,1fr));min-height:133px}
+.game-samples.single-sample{grid-template-columns:1fr;grid-template-rows:minmax(65px,1fr)}
+.game-samples>div{display:flex;flex-direction:column;align-items:center;padding:4px;gap:3px;border-radius:3px}
+.game-samples canvas{image-rendering:pixelated;object-fit:contain;width:100%;min-height:0;flex:1}
+.game-samples span{color:#c7d5e2;font:10px var(--mono)}
+.game-library footer{margin:0 -20px}
+.game-library footer small{margin-right:auto}
+.sp-native strong,.sp-native small{overflow-wrap:anywhere}
+.sp-native dl{display:grid;grid-template-columns:auto 1fr;gap:7px 10px;margin:0}
+.sp-native dt{color:var(--soft)}
+.sp-native dd{font:12px var(--mono);margin:0;overflow-wrap:anywhere}
+.sp-native .swatch-strip{height:14px;width:100%;image-rendering:pixelated}
+.sp-native .sp-alert{margin:0}
+.sp .sp-filter{height:24px;width:auto;max-width:135px;font-size:11px;padding:0 4px}
+.sp-line .sp-add{flex:1}
+.sp-reel button em{position:absolute;top:4px;right:4px;color:#ffbd8f;background:#131820;padding:2px 4px;font:10px var(--mono)}
+@media(max-width:680px){
+  .game-library{padding:10px 12px 0;gap:9px}
+  .game-library footer{padding:10px 12px;margin:0 -12px;flex-wrap:wrap}
+  .game-library footer small{flex:1;min-width:65px;font-size:10px}
+  .game-choices{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .game-choices svg,.game-preview p:not([role=alert]),.game-preview strong,.game-preview small{display:none}
+  .game-choices button{padding:0 5px;font-size:11px;min-width:90px}
+  .game-browse{height:clamp(280px,50dvh,430px);display:flex;flex-direction:column-reverse;gap:6px}
+  .game-preview{padding:4px;flex:none;height:110px}
+  .game-samples{min-height:0;grid-template-rows:repeat(2,minmax(0,1fr))}
+  .game-samples>div{padding:1px;flex-direction:row;min-height:0;min-width:0}
+  .game-samples canvas{height:100%;min-width:0}
+  .game-samples span{font-size:9px;max-width:31px}
+  .game-results{flex:1}
+}
+.game-mode{display:flex;gap:5px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.game-mode button{height:25px;font-size:12px;padding:0 9px}
+.game-mode button[aria-pressed=true]{background:#412e21;color:#ffb47a;border:1px solid #ae693c}
+.game-mode small,.sp-bar small{font:11px var(--mono);color:var(--soft)}
+.game-mode small,.sp-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game-mode small{margin-left:auto}
+.game-grid{display:grid;flex:1;min-height:0;gap:8px;padding:12px;grid-template-columns:repeat(var(--columns),minmax(0,1fr));grid-auto-rows:minmax(110px,1fr);overflow:auto}
+.game-grid button{flex-direction:column;gap:8px;height:auto;min-width:0;min-height:0;color:var(--soft);padding:10px;border:1px solid var(--line);border-radius:5px}
+.game-grid button:is(:hover,[aria-pressed=true]){border-color:var(--orange);color:#ffbb86}
+.game-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--orange)}
+.game-grid span{font:12px var(--mono)}
+.pose-art{container-type:size;display:grid;place-items:center;width:100%;flex:1}
+.pose-art>div{position:relative}
+.pose-art>div>div{position:absolute}
+.pose-art canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.compact .game-grid:not(.few){grid-template-columns:repeat(2,minmax(0,1fr));padding:6px;gap:5px}
+.compact .game-grid button{padding:6px}
+@container (width < 204px){.sp .sp-add svg{display:none}}

@@ -9,13 +9,17 @@ const windows={
   viewport:'3D Viewport',tools:'Tools',settings:'Tool Settings',palette:'Colour',
   cursor:'3D Cursor',ghost:'Ghost Voxel',references:'References',properties:'Alignment',
   silhouettes:'Silhouettes',occupancy:'3D Occupancy',history:'Undo History',
-  console:'Command Line',commandList:'Command List',commandHistory:'Command History',macros:'Macros'
+  console:'Command Line',commandList:'Command List',commandHistory:'Command History',macros:'Macros',
+  sheets:'Sprite Sheets',slicing:'Slice Settings',sheet:'Sheet Preview',frames:'Frames',
+  frame:'Frame Properties',sheetOutput:'Sheet Output'
 };
 export const kinds=Object.keys(windows);
+const sheetPanels=new Set(['sheets','slicing','sheet','frames','frame','sheetOutput']);
 export const isView=id=>/^viewport(?:-[1-9]\d*)?$/.test(id);
 export const kind=id=>isView(id)?'viewport':id;
 export const templates={
-  layout:'Layout',reconstruction:'Reconstruction',quad:'Four views',single:'Single viewport'
+  layout:'Layout',reconstruction:'Reconstruction',quad:'Four views',single:'Single viewport',
+  processor:'Sprite Processor'
 };
 export function title(id){
   if(isView(id))return id==='viewport'?'3D Viewport':'3D Viewport '+id.split('-')[1];
@@ -36,6 +40,16 @@ function add(api,id,ref,direction,initial={}){
 }
 
 function preset(api,template){
+  if(template==='processor'){
+    const preview=add(api,'sheet');
+    const sources=add(api,'sheets',preview,'left',{initialWidth:Math.min(244,innerWidth*.24)});
+    const frame=add(api,'frame',preview,'right',{initialWidth:Math.min(286,innerWidth*.27)});
+    add(api,'slicing',sources,'below',{initialHeight:Math.min(382,api.height*.57)});
+    add(api,'sheetOutput',frame,'below',{initialHeight:Math.min(290,api.height*.4)});
+    add(api,'frames',preview,'below',{initialHeight:Math.min(176,api.height*.27)});
+    preview.api.setActive();
+    return;
+  }
   const scene=add(api,'viewport');
   const sideWidth=Math.max(218,Math.min(260,innerWidth*.17));
   const high=innerHeight>=720;
@@ -72,7 +86,7 @@ function preset(api,template){
 
 function newTab(id,template,name=templates[template]){
   return {
-    id,template,name,tree:null,windowVersion:2,screen:'viewport',pinned:null,linked:[],gizmos:{},overlays:{},
+    id,template,name,tree:null,windowVersion:2,screen:template==='processor'?'sheet':'viewport',pinned:null,linked:[],gizmos:{},overlays:{},
     target:'viewport',anchored:false,mobileLine:'quick',
     cameras:template==='quad'?{'viewport-2':{view:'Front'},'viewport-3':{view:'Side'},'viewport-4':{view:'Top'}}:{}
   };
@@ -203,6 +217,7 @@ export function createLayout(initial='layout'){
     get current(){return this.items.find(t=>t.id===this.active);},
     get pinned(){return this.current.pinned;},
     get screen(){return this.current.screen;},
+    get editingSheet(){return sheetPanels.has(this.api?this.api.activePanel?.id:this.screen);},
     get selectedView(){return this.api?this.current.target:'viewport';},
     selectView(id){
       if(!this.api||!isView(id)||this.selectedView===id||!this.api.getPanel(id))return;
@@ -271,6 +286,7 @@ export function createLayout(initial='layout'){
         api.onDidActivePanelChange(panel=>{
           if(this.loading)return;
           if(isView(panel?.id))this.selectView(panel.id);
+          else this.publish();
           this.queue();
         }),
         api.onDidAddPanel(panel=>{

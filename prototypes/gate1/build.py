@@ -104,7 +104,15 @@ def build(stage, workspace=False):
             html = html.replace(original, replacement)
         index.write_text(html)
     (stage / "node_modules").symlink_to(MODULES, target_is_directory=True)
-    (stage / "vite.config.mjs").write_text("""export default {
+    # Workspace sources retain the same relative imports in Node tests and
+    # both Vite builds, even though the build flattens the editor directories.
+    aliases = {
+        "../../web/src/engine/browser-wad.js": str(ROOT / "web/src/engine/browser-wad.js"),
+        "../gate0/adapters/png.js": str(HERE.parent / "gate0/adapters/png.js"),
+        "../gate1/model.js": str(stage / "model.js"),
+    } if workspace else {}
+    (stage / "vite.config.mjs").write_text("const alias = " + json.dumps(aliases) + """; export default {
+      resolve: { alias },
       esbuild: { jsx: 'automatic' },
       build: { target: 'es2022', modulePreload: false, assetsInlineLimit: () => true,
                chunkSizeWarningLimit: 1024 }
