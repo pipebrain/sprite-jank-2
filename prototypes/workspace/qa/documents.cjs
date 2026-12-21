@@ -60,14 +60,17 @@ async function exercise(browser,offline){
   try{
     await start();
     await file(/^New…/);
+    assert.equal(await button('Empty').getAttribute('aria-pressed'),'true');
+    assert.match(await button('Empty').innerText(),/128 × 128 × 128/);
     await button('Custom').click();
-    for(const axis of 'XYZ')await dialog().getByLabel('Size '+axis).fill('128');
+    for(const axis of 'XYZ')assert.equal(await dialog().getByLabel('Size '+axis).inputValue(),'128');
     assert(await button('Create').isEnabled());
     await dialog().getByLabel('Size X').fill('129');
     assert(await button('Create').isDisabled());
     await button('Empty').click();
     await button('Create').click();
     await count(0);
+    assert.equal(await page.locator('[data-view=viewport]').getAttribute('data-cursor'),'64,64,64');
     await dirty(false);
     await clickCanvas();
     await count(1);
@@ -89,9 +92,9 @@ async function exercise(browser,offline){
     assert.equal(project.name,'My cube.spritejank.json');
     const raw=JSON.parse(project.buffer);
     assert.equal(raw.version,2);
-    assert.deepEqual(raw.size,[16,16,16]);
+    assert.deepEqual(raw.size,[128,128,128]);
     assert.equal(raw.edits.length,1);
-    assert.equal(raw.edits[0][2],8);
+    assert.equal(raw.edits[0][2],64);
     assert.equal(raw.edits[0][3],8);
     await dirty(false);
     await page.close();
@@ -114,10 +117,10 @@ async function exercise(browser,offline){
     await menu('Edit',/^Redo/);await count(0);
     await clickCanvas();await count(1);
 
-    // Freeform reference images do not reconstruct, even when they have
-    // only one opaque pixel and no matching views.
+    // A sprite-sized guide fits at native resolution without a growth prompt.
+    // A single opaque pixel in one view must not trigger reconstruction.
     const png=await page.evaluate(()=>{
-      const c=document.createElement('canvas');c.width=1;c.height=1;
+      const c=document.createElement('canvas');c.width=36;c.height=87;
       c.getContext('2d').fillRect(0,0,1,1);
       return c.toDataURL().split(',')[1];
     });
@@ -128,7 +131,8 @@ async function exercise(browser,offline){
     await file(/^Save As/);
     await dialog().getByLabel('Project name').fill('With guide');
     const guided=await download(()=>button('Save').click());
-    assert.equal(JSON.parse(guided.buffer).refs[0].filename,'pixel.png');
+    const guide=JSON.parse(guided.buffer).refs[0];
+    assert.deepEqual([guide.filename,guide.width,guide.height],['pixel.png',36,87]);
     await dirty(false);
     await file('Examples','Kestrel');
     await count(8321);
@@ -150,6 +154,7 @@ async function exercise(browser,offline){
     const snapshot=await download(()=>file('Export JSON'));
     assert.equal(snapshot.name,'With guide.json');
     const exported=JSON.parse(snapshot.buffer);
+    assert.deepEqual(exported.size,raw.size);
     assert.equal(exported.cells.length,1);
     assert.deepEqual(exported.refs,JSON.parse(guided.buffer).refs);
     await open(snapshot);
@@ -157,23 +162,32 @@ async function exercise(browser,offline){
     await clickCanvas();await count(2);
 
     // Simulate an unexpected close after the recovery transaction commits.
-    await page.waitForFunction(()=>new Promise(resolve=>{
+    // Poll the resolved IndexedDB result. A Promise alone is truthy to waitForFunction.
+    const recoverySaved=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
       const req=indexedDB.open('spritejank.voxel.projects');
+      req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{
         const db=req.result;
         // This session has used the same name more than once. Wait for
         // the two-voxel revision itself, not an older entry being retired.
         const tx=db.transaction(['entries','documents']);
+        let saved=false;
         const all=tx.objectStore('entries').getAll();
         all.onsuccess=()=>{
           const entry=all.result.find(e=>e.recovery&&e.name==='With guide');
-          if(!entry){resolve(false);return;}
+          if(!entry)return;
           const read=tx.objectStore('documents').get(entry.id);
-          read.onsuccess=()=>resolve(JSON.parse(read.result).edits.length===2);
+          read.onsuccess=()=>{saved=JSON.parse(read.result).edits.length===2;};
         };
-        tx.oncomplete=()=>db.close();
+        tx.oncomplete=()=>{db.close();resolve(saved);};
+        tx.onabort=()=>{db.close();reject(tx.error);};
       };
     }));
+    const deadline=Date.now()+6000;
+    while(!await recoverySaved()){
+      assert(Date.now()<deadline,'Expected a two-voxel recovery before closing the page');
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
     await page.close();
     await start();
     await button('Recover With guide').click();

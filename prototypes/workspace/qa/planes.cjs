@@ -29,8 +29,10 @@ async function check(browser){
     await button('File').click();
     await page.getByRole('menuitem',{name:/^New…/}).click();
     const dialog=page.getByRole('dialog',{name:'New project'});
-    await button(dimensions?'Custom':'Empty',dialog).click();
-    if(dimensions)for(const [i,n] of dimensions.entries())await dialog.getByLabel('Size '+'XYZ'[i]).fill(String(n));
+    if(dimensions){
+      await button('Custom',dialog).click();
+      for(const [i,n] of dimensions.entries())await dialog.getByLabel('Size '+'XYZ'[i]).fill(String(n));
+    }
     await button('Create',dialog).click();
     await dialog.waitFor({state:'hidden'});
     await camera.selectOption('Front');
@@ -69,7 +71,14 @@ async function check(browser){
     await hover([x-1,Math.floor(y/2),z-1],x-1,z-1,x,z);
   }
 
-  const empty=await create();
+  const initial=await create();
+  assert.deepEqual(initial.size,[128,128,128]);
+  assert.deepEqual(initial.cells,[]);
+  await hover([0,64,0],0,0,128,128);
+  await hover([127,64,127],127,127,128,128);
+
+  // Keep the small-grid picking and spacing checks at their original scale.
+  const empty=await create([16,16,16]);
   assert.deepEqual(empty.cells,[]);
   assert.deepEqual(empty.size,[16,16,16]);
   const fine=await image();

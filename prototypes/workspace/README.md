@@ -8,7 +8,7 @@ Open `dist/Workspace.html` in Chromium after building. The file runs offline. Th
 
 The editor starts with a solid orange **SJ2 Cube**. It occupies 16 × 16 × 16 cells in a 24 × 24 × 24 grid. The faces are blank for designing the logo. New installations open in **Layout**. Existing installations retain their workspace tabs.
 
-1. Choose **File → New → Empty → Create** for a blank 16 × 16 × 16 grid. **Custom** accepts whole dimensions from 1 to 512, up to 2,097,152 cells in total. Both 128 × 128 × 128 and 512 × 512 × 8 fit. The limit counts empty cells too. Large, densely painted models use more memory, especially in Four views.
+1. Choose **File → New → Empty → Create** for a blank **128 × 128 × 128** grid. The 3D cursor starts at (64, 64, 64). **Custom** starts with the same dimensions. You can choose whole numbers from 1 to 512 per axis, up to 2,097,152 cells total, including empty space. For example, 512 × 512 × 8 fits.
 2. **Add** starts active. Hover over the grid to preview the first voxel and click to place it. In **Four views**, the other three cameras show the same preview. Click an existing face to build out from it.
 3. Choose **File → Save** and name the project. The editable `.spritejank.json` file contains the grid size, palette, references, base voxels and individual edits. **Save As** creates a separate file. Browsers with a writable file picker can update a file in place. Other browsers download a copy each time. Check the download before closing.
 4. Use **File → Open** to continue from a project or a version 1 JSON snapshot. **Export JSON** produces a snapshot with final voxel positions and comparison scores. Older snapshots lack the original colours under repainted or deleted voxels. Importing one starts a new unsaved project. The earlier sprite-sheet ZIP format is separate.
@@ -51,6 +51,7 @@ Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole numb
 - **File → Examples** opens the starter cube or Kestrel. Open `Workspace.html#kestrel` to start directly with the robot, as the reconstruction tests do.
 - **Help → Tutorials → Reference Alignment** opens the shifted Kestrel side image. Set its Y offset to +3 to restore the silhouette match.
 - **File → Import Reference Image (PNG)** accepts images up to 512 × 512 pixels and 4 MiB. Each pixel maps to one grid cell. Choose Front (X × Z), Side (Y × Z) or Top (X × Y). Use the image button in Front, Right or Top view to show the guide. Set opacity to 100% to see its own colours. A guide alone adds no voxels to a hand-built scene.
+- The **Empty** grid fits guides up to **128 × 128** on every plane. It already uses the whole cell budget. For a larger guide, choose **New project from PNG** or start with **Custom** dimensions that leave enough room on the chosen plane.
 - If the image is larger than the chosen plane, **Grow grid and import** expands only the necessary axes. Voxels and other guides keep their positions. One Undo restores the previous grid and guide. **New project from PNG** starts an empty project with the image at native size and up to 16 layers of depth. It uses fewer layers if needed to stay within 2,097,152 cells.
 - When the current project cannot grow within that budget or uses Kestrel’s fixed 32 × 20 × 48 reconstruction, only the new-project option is available for oversized images. Masks that fit Kestrel still drive its solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
 
@@ -304,6 +305,8 @@ Profiles, favourites, saved macros and reference display settings also use local
 Storage uses IndexedDB with a local storage fallback. If both fail, recent projects are held in memory until the page closes. Clearing browser data, moving the offline file or closing a tab before a write completes can make recovery unavailable. Keep a saved file for work you want to retain.
 
 ## Build and check
+
+The [sparse storage plan](../../docs/spritejank-2.0/planning/SPARSE_WORKSPACE.md) covers the planned 512³ default and the checks required before the UX atlas.
 
 Use the [Gate 1 prerequisites](../gate1/README.md#build-and-verify), including the verified Froxel worker and WASM, the locked web dependencies, Node, Python 3 and Playwright. From the repository root run
 

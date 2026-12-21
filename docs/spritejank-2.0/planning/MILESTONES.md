@@ -1,12 +1,18 @@
 # Implementation status & evidence index
 
-**M0 and M1 Gates 0–1 passed on Dec 20.** Gate 2 is next. Evidence dates use UTC. See the [local setup](../README.md) and [full design](../SPRITEJANK_2_0_CODEX_HANDOFF.md) for the acceptance criteria.
+**M0 and M1 Gates 0–1 passed on Dec 20.** Gate 2 remains the next reconstruction milestone. See the workspace sequence below for current editor work. Evidence dates use UTC. See the [local setup](../README.md) and [full design](../SPRITEJANK_2_0_CODEX_HANDOFF.md) for the acceptance criteria.
 
 | Date in December 2026 | Target |
 | --- | --- |
 | 20–21 | Prepare an independent checkout, review v1 and Froxel code, download and verify the two public games. |
 | 22–23 | Two-day WASM time box. The network was available early, so the comparison started and passed on Dec 20. |
 | 24 | WASM selected for the tested kernel. Gate 0 completed early on Dec 20, including both native playback tests. |
+
+## Workspace work before the UX atlas
+
+- [x] Default **File → New → Empty** to 128³ within the current 2,097,152-cell limit. Keep the startup cube and saved project sizes intact.
+- [ ] Implement and verify [sparse voxel storage and a 512³ default](SPARSE_WORKSPACE.md). Cover tools, Four views, file compatibility, native PNG guides, framing and sprite export.
+- [ ] Start the UX atlas after the 512³ editor passes the acceptance checks. Inventory the working controls and workflows before comparing them with other editors.
 
 ## M0 — audit and feasibility
 - [x] Confirmed the exact v1 revision, clean source and local branch. Established the [v1 regression baseline](../V1_AUDIT.md).

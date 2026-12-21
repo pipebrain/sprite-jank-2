@@ -7,7 +7,8 @@ import {createProjectStore,openProjectFile,saveProjectFile} from './project-stor
 import './projects.css';
 
 const defaultNames=[...names],defaultColours=[...palette];
-export function starter(kind,dimensions=[16,16,16]){
+const defaultSize=[128,128,128];
+export function starter(kind,dimensions=defaultSize){
   const cube=kind==='cube';
   const size=cube?[24,24,24]:validateSize(dimensions);
   const base=[];
@@ -19,13 +20,13 @@ export function starter(kind,dimensions=[16,16,16]){
 }
 
 const templates=[
-  ['empty',Grid3X3,'Empty','16 × 16 × 16'],
+  ['empty',Grid3X3,'Empty',defaultSize.join(' × ')],
   ['cube',Box,'SJ2 Cube','16³ in 24³'],
   ['custom',Scaling,'Custom','Choose grid size']
 ];
 
 function NewProject({dismiss,create}){
-  const [kind,choose]=useState('empty'),[size,setSize]=useState([16,16,16]);
+  const [kind,choose]=useState('empty'),[size,setSize]=useState(defaultSize);
   let error='';
   if(kind==='custom')try{validateSize(size.map(Number));}catch(e){error=e.message;}
   return <Dialog title="New project" dismiss={dismiss}>
