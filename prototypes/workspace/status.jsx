@@ -1,7 +1,6 @@
 import React,{useContext,useEffect,useState} from 'react';
 import {HardDrive,TriangleAlert} from 'lucide-react';
 import {Session} from './panels.jsx';
-import {actions} from './editing.jsx';
 import {size} from './model.js';
 import {names,palette} from './generated.js';
 import './status.css';
@@ -39,7 +38,7 @@ function FrameRate(){
 }
 
 export function StatusBar(){
-  const {prefs,doc,busy,cells,markers,tool,slot,desk,dialog,temporary,controls}=useContext(Session);
+  const {prefs,doc,busy,cells,markers,toolName,slot,desk,dialog,temporary,controls}=useContext(Session);
   const [warn,setWarn]=useState(false);
   const unsaved=desk.temporary||temporary||controls.temporary;
   useEffect(()=>{
@@ -59,7 +58,7 @@ export function StatusBar(){
       {prefs.statusDimensions&&<span className="grid-size" data-field="dimensions">{size.join(' × ')}</span>}
       {prefs.statusVoxels&&<span data-testid="count" data-field="voxels">{cells.length.toLocaleString('en-US')} {cells.length===1?'voxel':'voxels'}</span>}
       {prefs.statusEdits&&<span className="edits" data-field="edits">{doc.edits.size} edited</span>}
-      {prefs.statusTool&&<span className="workspace-tool" data-field="tool">{actions.find(a=>a[0]===tool)?.[2]}</span>}
+      {prefs.statusTool&&<span className="workspace-tool" data-field="tool">{toolName}</span>}
       {prefs.statusColour&&<span data-field="colour" title={palette[slot]}>
         <i style={{background:palette[slot]}}/>{names[slot]}</span>}
       {prefs.statusGhost&&<span data-field="ghost">Ghost {markers.ghost?.point.join(' · ')??'—'}</span>}

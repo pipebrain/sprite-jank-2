@@ -7,6 +7,7 @@ import {inside,key,size} from './model.js';
 import {names,palette} from './generated.js';
 import {IconButton,Palette} from './studio.jsx';
 import {voxelTools} from './voxel-tools.js';
+import {resolveTool,toolModes} from './tool-modes.js';
 import {gridDefaults} from './grid-settings.jsx';
 import './tools.css';
 
@@ -20,7 +21,7 @@ const {target,box,flip,rotate}=voxelTools({inside,key,size});
 const middle=()=>size.map(n=>Math.floor(n/2));
 const cursorKey='spritejank.kestrel.cursor.v1';
 const brush=tool=>['add','paint','erase'].includes(tool);
-const drawing=tool=>brush(tool)||['line','rectangle','fill'].includes(tool);
+const drawing=tool=>brush(tool)||['line','rectangle','fill','matching'].includes(tool);
 const paired=tool=>['box','line','rectangle'].includes(tool);
 const valid=p=>Array.isArray(p)&&p.length===3&&inside(p);
 
@@ -37,6 +38,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const initialTool=reconstruction?'select':'add';
   const [current,setCurrent]=useState(documentId);
   const [tool,setTool]=useState(initialTool),[width,setWidth]=useState(1);
+  const [choice,setChoice]=useState(null);
   const [shape,setShape]=useState('cube'),[mirror,setMirror]=useState([false,false,false]);
   const [grid,setGrid]=useState(gridDefaults);
   const construction=useMemo(()=>({...grid,width}),[grid,width]);
@@ -57,15 +59,18 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   // A tab switch, stroke or undo keeps the same document ID.
   if(current!==documentId){
     setCurrent(documentId);
-    setTool(initialTool);setWidth(1);setShape('cube');setMirror([false,false,false]);
+    setTool(initialTool);setChoice(null);setWidth(1);setShape('cube');setMirror([false,false,false]);
     setGrid(gridDefaults);changeSlice(null);place(middle());
     select([]);setHover(null);setAnchor(null);setDraft(null);
   }
   const occupied=useMemo(()=>new Map(cells.map(c=>[key(c),c[3]])),[cells,documentId]);
-  const settings=useMemo(()=>({occupied,width,shape,mirror,slice}),[occupied,width,shape,mirror,slice]);
   const blocked=doc.blocked||busy;
   const active=blocked&&drawing(tool)?'select':tool;
+  const {gesture,operation,mode}=resolveTool(active,choice);
   const selectedPoints=useMemo(()=>selected.filter(p=>occupied.has(key(p))),[selected,occupied]);
+  const selectionKeys=useMemo(()=>selectedPoints.length?new Set(selectedPoints.map(key)):null,[selectedPoints]);
+  const settings=useMemo(()=>({occupied,width,shape,mirror,slice,selectionKeys,operation,slot}),
+    [occupied,width,shape,mirror,slice,selectionKeys,operation,slot]);
   const selection=selectedPoints[0]??null;
   const pivot=pivotChoice==='cursor'?'cursor':selection&&pivotChoice!=='slice'?'selection':'slice';
 
@@ -81,7 +86,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   useEffect(()=>{
     cancelStroke();
     if(doc.label==='Clear scene'){
-      setTool('add');setHover(null);select([]);
+      setTool('add');setChoice(null);setHover(null);select([]);
       return;
     }
     const restored=versions.current.get(doc);
@@ -92,7 +97,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const preview=useCallback((id,point,action)=>{
     setHover(previous=>point?{id,point,action}:previous?.id===id?null:previous);
   },[]);
-  function ghostAt(point){preview('keyboard',point,active);}
+  function ghostAt(point){preview('keyboard',point,gesture);}
   function footprint(point,action,origin){
     const start=origin?.point??point;
     if(action==='box')return box(start,point,occupied,slice);
@@ -101,21 +106,33 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   }
   const markers=useMemo(()=>{
     let ghost=draft;
-    if(!ghost&&hover&&(hover.action===active||hover.action==='cursor')){
+    if(!ghost&&hover&&(hover.action===gesture||hover.action==='cursor')){
       const {point,action}=hover;
       ghost={point,tool:action,points:footprint(point,action,anchor)};
     }
-    if(ghost)ghost={...ghost,color:palette[slot],invalid:!valid(ghost.point)||!ghost.points.length};
-    return {cursor,selection,selectedPoints,ghost,anchor:anchor?.point};
-  },[hover,cursor,selection,selectedPoints,active,settings,slot,draft,anchor]);
+    if(ghost)ghost={...ghost,operation:ghost.tool===gesture?operation:ghost.tool,
+      color:palette[slot],invalid:!valid(ghost.point)||!ghost.points.length};
+    return {cursor,selection,selectedPoints,ghost,anchor:anchor?.point,anchorAxis:anchor?.axis};
+  },[hover,cursor,selection,selectedPoints,gesture,operation,settings,slot,draft,anchor]);
 
   function selectBox(start,end){
     const points=valid(start)&&valid(end)?box(start,end,occupied,slice):[];
     select(points);
     return points;
   }
-  function editSelection(mode){
-    if(!blocked&&selection)edit(selection,mode==='erase'?0:slot,mode,selectedPoints);
+  function rememberSelection(next,moved){
+    if(!next||!selection)return;
+    versions.current.set(doc,selectedPoints);
+    versions.current.set(next,moved);
+    setSelected(moved);
+  }
+  function erase(points,label){
+    if(!points.length||blocked)return;
+    if(!selection)return edit(points[0],0,label,points);
+    // Undo must restore the selection mask along with the deleted voxels.
+    const removed=new Set(points.map(key));
+    const next=transform(points.map(p=>[...p,0]),label+' · '+points.length+' selected');
+    rememberSelection(next,selectedPoints.filter(p=>!removed.has(key(p))));
   }
   function transformTarget(operation,label){
     if(blocked||(!selection&&!slice))return false;
@@ -124,11 +141,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     if(!changes.length)return false;
     const scope=selection?'selection':'slice '+'XYZ'[slice.axis]+' = '+slice.index;
     const next=transform(changes,label+' · '+scope);
-    if(next&&selection){
-      versions.current.set(doc,selectedPoints);
-      versions.current.set(next,moved);
-      setSelected(moved);
-    }
+    rememberSelection(next,moved);
     return !!next;
   }
   function sample(point){
@@ -138,14 +151,17 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   }
   function commit(point,colour,action,points){
     if(action==='box')select(points);
-    else if(!blocked&&points.length)edit(point,action==='erase'?0:colour,action,points);
+    else if(!blocked&&points.length){
+      if(operation==='erase')return erase(points,toolName);
+      edit(point,colour,toolName,points);
+    }
   }
-  function apply(point,colour=slot,action=active,axis){
+  function apply(point,colour=slot,action=gesture,axis){
     if(!valid(point))return;
     if(action==='cursor')return place(point);
     if(action==='select')return select(occupied.has(key(point))?[point]:[]);
     if(action==='eyedropper')return sample(point);
-    if(action!==active||blocked&&drawing(action))return;
+    if(action!==gesture||blocked&&drawing(action))return;
     if(paired(action)&&!anchor)return setAnchor({point,axis});
     commit(point,colour,action,footprint(point,action,anchor));
     setAnchor(null);
@@ -153,8 +169,8 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
 
   // Keep the working stroke outside document history. Viewport picking samples
   // intermediate screen pixels, so no line is carved through hidden geometry.
-  function stroke(phase,point,colour=slot,action=active,axis){
-    if(phase==='cancel'||action!==active||blocked&&drawing(action))return cancelStroke();
+  function stroke(phase,point,colour=slot,action=gesture,axis){
+    if(phase==='cancel'||action!==gesture||blocked&&drawing(action))return cancelStroke();
     if(phase==='begin'){
       if(!valid(point))return;
       setAnchor(null);
@@ -191,20 +207,23 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     if(!['add','line','rectangle','fill','box'].includes(active)&&!blocked)activate('paint');
     else if(compact)go('viewport');
   }
-  function activate(next){
+  function activate(next,value=null){
     if(!actions.some(a=>a[0]===next)||blocked&&drawing(next))return;
-    cancelStroke();setTool(next);
-    setHover(old=>old?.id==='keyboard'?{...old,action:next}:old);
-    if(compact)go('viewport');
+    cancelStroke();setTool(next);setChoice(value);
+    setHover(old=>old?.id==='keyboard'?{...old,action:resolveTool(next,value).gesture}:null);
+    if(compact&&value===null)go('viewport');
   }
   function deselect(){
-    cancelStroke();setHover(null);select([]);setTool('select');
+    cancelStroke();setHover(null);select([]);setTool('select');setChoice(null);
   }
-  return {tool:active,markers,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
+  const name=actions.find(a=>a[0]===active)[2];
+  const toolName=mode&&mode!=='brush'?name+' · '+toolModes[active][mode]:name;
+  return {tool:active,gesture,mode,operation,toolName,markers,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
     slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,stroke,cancelStroke,
     pivot,setPivot,flipTarget:(axis,label)=>transformTarget(settings=>flip(axis,settings),label),
     rotateTarget:(plane,turn,label)=>transformTarget(settings=>rotate(plane,turn,settings),label),
-    paintSelection:()=>editSelection('paint'),eraseSelection:()=>editSelection('erase')};
+    paintSelection:()=>{if(!blocked&&selection)edit(selection,slot,'paint',selectedPoints);},
+    eraseSelection:()=>erase(selectedPoints,'Erase')};
 }
 
 function Coordinate({axis,value,onChange}){
@@ -234,32 +253,41 @@ const hints={
   select:'Choose one voxel, or use Box Select for a region.',
   eyedropper:'Sample a voxel to switch to Paint.',
   cursor:'Place the cursor on a voxel or the construction plane.',
-  fill:'Recolour connected voxels of the same colour.',
-  line:'Drag or choose two endpoints to add a line.',
-  rectangle:'Add a solid rectangle on the first face plane.',
+  fill:'Sample a colour and follow touching faces.',
+  line:'Drag or choose two endpoints.',
+  rectangle:'Drag a rectangle on the first face plane.',
   box:'Drag or choose opposite corners to select a region.'
 };
 
 export function ToolSettings({session}){
-  const {tool,run,markers,slot,width,shape,mirror,slice,selectedPoints,blocked,construction}=session;
+  const {tool,gesture,mode,operation,run,markers,slot,width,shape,mirror,slice,selectedPoints,blocked,construction}=session;
   const {cursor}=markers;
   const axis=slice?.axis;
+  const scope=selectedPoints.length?'selection':slice?'slice':'model';
+  const hint=gesture==='matching'?'Erase this colour across the '+scope+'.':
+    gesture==='fill'&&operation==='erase'?'Erase touching voxels of one colour.':hints[gesture];
   return <aside className="tool-options toolbox" aria-label="Tool settings">
     <div className="tool-heading">
       {actions.find(a=>a[0]===tool)[2]}
-      <small>{names[slot]}</small>
+      <small>{operation==='erase'?(selectedPoints.length?'Selection only':slice?'Slice only':'Whole model'):names[slot]}</small>
       <button className="tool-grid-settings" aria-label="Grid and snap" title="Grid and snap"
         onClick={()=>run('grid.settings')}><Grid3X3/><span>{construction.plane==='auto'?'Grid':construction.plane.toUpperCase()}</span></button>
     </div>
-    {brush(tool)?<div className="brush-options">
+    {mode&&<label className="option-row tool-mode">{tool==='erase'?'Mode':'Operation'}
+      <select aria-label={tool==='erase'?'Erase mode':'Operation'} value={mode}
+        className={operation==='erase'?'destructive':''} onChange={e=>run(tool+'.'+e.target.value)}>
+        {Object.entries(toolModes[tool]).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>}
+    {brush(gesture)?<div className="brush-options">
       <label>Size<select aria-label="Brush size" value={width} onChange={e=>run('brush.size',+e.target.value)}>
         {[1,3,5,7].map(n=><option key={n} value={n}>{n}³</option>)}
       </select></label>
       <label>Shape<select aria-label="Brush shape" value={shape} onChange={e=>run('brush.shape',e.target.value)}>
         <option value="cube">Cube</option><option value="sphere">Sphere</option>
       </select></label>
-    </div>:<p>{markers.anchor?'Choose the opposite endpoint.':hints[tool]}</p>}
-    {drawing(tool)&&<div className="option-row"><span>Mirror</span>
+    </div>:<p>{markers.anchor?'Choose the opposite endpoint.':hint}</p>}
+    {drawing(tool)&&gesture!=='matching'&&<div className="option-row"><span>Mirror</span>
       {['X','Y','Z'].map((name,i)=><button key={name} aria-label={'Mirror '+name}
         disabled={axis===i} aria-pressed={axis!==i&&mirror[i]} title={axis===i?'Fixed by the slice plane':'Mirror '+name}
         onClick={()=>run('mirror.'+name.toLowerCase())}>{name}</button>)}
@@ -354,7 +382,7 @@ export function GhostPanel({session}){
     <div className="tool-heading">Target <small>X · Y · Z</small></div>
     <output className={ghost?.invalid?'invalid':''}>{ghost?ghost.point.join('  ·  '):'—  ·  —  ·  —'}</output>
     <p>{ghost?.invalid?(!valid(ghost.point)?'Outside the grid':'No eligible voxels'):ghost?
-      actions.find(a=>a[0]===ghost.tool)[2]+' · '+ghost.points.length+(ghost.points.length===1?' voxel':' voxels'):
+      (ghost.tool==='cursor'?'3D Cursor':session.toolName)+' · '+ghost.points.length+(ghost.points.length===1?' voxel':' voxels'):
       selection?'Selected  '+selection.join(', '):hint}</p>
   </aside>;
 }

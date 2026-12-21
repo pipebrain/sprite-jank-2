@@ -9,7 +9,7 @@ import {palette} from './generated.js';
 import {createViewport,isStrokeTool} from './viewport.js';
 import {Alignment,Silhouettes,Occupancy} from './inspectors.jsx';
 import {drawOverlays} from './markers.js';
-import {ToolPanel,ToolSettings,Colours,CursorPanel,GhostPanel,actions} from './editing.jsx';
+import {ToolPanel,ToolSettings,Colours,CursorPanel,GhostPanel} from './editing.jsx';
 import {CommandLine,CommandList,CommandHistory,Macros} from './omnibar.jsx';
 import {AxisGuide} from './axes.jsx';
 import {drawReference} from './reference-overlay.js';
@@ -72,7 +72,7 @@ function Viewport(props){
 
 function SceneViewport({api:{id}}){
   const session=useContext(Session);
-  const {cells,doc,slot,desk,tool,preview,markers,compact,slice}=session;
+  const {cells,doc,slot,desk,tool,gesture,operation,toolName,preview,markers,compact,slice}=session;
   const run=(key,...args)=>session.runAt(id,key,...args);
   const gizmo={...session.prefs,...desk.getGizmo(id)};
   // A workspace switch can reuse the same panel ID and DOM node. configure()
@@ -124,7 +124,7 @@ function SceneViewport({api:{id}}){
   useEffect(()=>{renderer.current.setCells(cells,palette);},[id,cameras,cells]);
   useEffect(()=>{renderer.current.setConstruction(session.construction);},[id,cameras,session.construction]);
   useEffect(()=>{renderer.current.setSlice(slice);},[id,cameras,slice]);
-  useEffect(()=>{renderer.current.setTool(tool,slot);},[id,cameras,tool,slot]);
+  useEffect(()=>{renderer.current.setTool(gesture,slot,operation);},[id,cameras,gesture,slot,operation]);
   useEffect(()=>{
     const reference=source&&opacity?{source,index:refIndex,opacity:opacity/100}:null;
     renderer.current.setMarkers(reference?{...markers,reference,camera}:markers);
@@ -142,10 +142,11 @@ function SceneViewport({api:{id}}){
     ]);
   }
   const {ghost,cursor}=markers;
-  const [,,name]=actions.find(a=>a[0]===tool);
-  const dragHint=isStrokeTool(tool)?'Drag to edit':camera.locked?'Drag to pan':'Drag to orbit';
+  const dragHint=isStrokeTool(gesture)?'Drag to edit':camera.locked?'Drag to pan':'Drag to orbit';
+  const affected=['erase','paint','add'].includes(ghost?.operation)?ghost.points.length:null;
   return <section className="viewport" data-view={id} aria-label={title(id)}
     data-tool={tool} data-cursor={cursor.join()} data-ghost={ghost?.point.join()||''}
+    data-operation={operation} data-affected={affected}
     data-command-target={session.target===id}
     onPointerDownCapture={()=>{desk.selectView(id);desk.keyboardTarget=false;}}
     onFocusCapture={()=>desk.selectView(id)}>
@@ -182,8 +183,10 @@ function SceneViewport({api:{id}}){
       {doc.blocked&&<div className="stale"><TriangleAlert/>No intersection · Previous model</div>}
     </div>
     <div className="view-footer">
-      <span className={ghost?.invalid?'invalid':''}>{ghost?<><Box size={13}/>{ghost.point.map((n,i)=>'XYZ'[i]+' '+n).join('  ')}</>:
-        <><Mouse size={14}/>{name} · {slice?'XYZ'[slice.axis]+' '+slice.index:dragHint}</>}</span>
+      <span className={ghost?.invalid||ghost?.operation==='erase'?'invalid':''}>{ghost?<><Box size={13}/>
+        {affected!==null&&<strong>{operation[0].toUpperCase()+operation.slice(1)} · {affected} {affected===1?'voxel':'voxels'}</strong>}
+        <span className="ghost-position">{ghost.point.map((n,i)=>'XYZ'[i]+' '+n).join('  ')}</span></>:
+        <><Mouse size={14}/>{toolName} · {slice?'XYZ'[slice.axis]+' '+slice.index:dragHint}</>}</span>
       <IconButton icon={Minus} label="Zoom out" onClick={()=>run('view.zoomOut')}/>
       <output aria-label="Zoom">{Math.round((camera.scale||1)*100)}%</output>
       <IconButton icon={Plus} label="Zoom in" onClick={()=>run('view.zoomIn')}/>

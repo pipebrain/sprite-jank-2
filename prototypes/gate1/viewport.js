@@ -336,7 +336,6 @@ function layerPlane(view,{axis,index}) {
 const shapes = new Set(['line','rectangle','box']);
 const brushes = new Set(['add','erase','paint']);
 export const isStrokeTool = action => brushes.has(action) || shapes.has(action);
-const places = action => action === 'add' || action === 'line' || action === 'rectangle';
 
 function highlight(ctx, view, hit, color, tool, ratio) {
   const p = hit.point;
@@ -378,6 +377,8 @@ export function createViewport(canvas, onEdit, onHover, {
   if (workspace) camera.locked = false;
   let model, palette, shadow, view, image, pixels, ids, ratio, pointer, drag, linkedUnit;
   let frame = 0, dirty = true, tool = 'orbit', slot = 1, previous = 0;
+  let operation;
+  const places = action => action==='add' || (operation==='add' && (action==='line'||action==='rectangle'));
   let markers = {}, refreshHover = false, cells, slice, layer;
   let construction = {plane:'auto',spacing:'auto',width:1,snap:1};
   let modifiers = '', space = false, pair;
@@ -428,12 +429,18 @@ export function createViewport(canvas, onEdit, onHover, {
     let axis = id ? (id%6) >> 1 : 2;
     let point;
     const snap = !id && (places(action) || action==='cursor') ? construction.snap : 1;
-    if (slice && (places(action) || (!id && (action==='cursor' || action==='box')))) {
+    if (slice && (places(action) || (!id && (action==='cursor' || shapes.has(action))))) {
       axis = slice.axis;
       point = layer?.pick(x,y,snap);
     } else if (stroke?.plane && (!id || action==='rectangle')) {
       axis = stroke.axis;
       point = stroke.plane.pick(x,y,snap);
+    } else if (!slice && !places(action) && markers.anchorAxis!=null &&
+               (action==='rectangle' || (action==='line' && !id))) {
+      // A second click can fall through a gap. Use the first face just
+      // like a drag so the preview and edit stay on the same layer.
+      axis = markers.anchorAxis;
+      point = layerPlane(view,{axis,index:markers.anchor[axis]}).pick(x,y);
     } else if (id) {
       point = model.points[Math.floor(id/6)].slice();
       if (places(action)) point[axis] += id%2 ? 1 : -1;
@@ -752,7 +759,7 @@ export function createViewport(canvas, onEdit, onHover, {
     if (command==='pointer.zoom') mode = 'zoom';
     else if (command==='pointer.pan' || command==='pointer.cursor') mode = 'pan';
     else if (command==='pointer.apply' && onStroke && isStrokeTool(action)) mode = 'stroke';
-    drag = {id:e.pointerId, action, mode, slot:action==='erase'?0:slot,
+    drag = {id:e.pointerId, action, mode, slot:action==='erase'||(action===tool&&operation==='erase')?0:slot,
       x:e.clientX, y:e.clientY, lastX:e.clientX, lastY:e.clientY, yaw:camera.yaw, pitch:camera.pitch,
       anchor:e, start:mode==='stroke'?pick(e,action):null};
     pointer = e;
@@ -827,10 +834,11 @@ export function createViewport(canvas, onEdit, onHover, {
       refreshHover = true;
       prepareModel();
     },
-    setTool(name, color) {
-      if (workspace && tool!==name && drag?.mode==='stroke') finishStroke('cancel');
-      if (workspace && (tool !== name || slot !== color)) refreshHover = true;
-      tool = name; slot = color;
+    setTool(name, color, op = name==='line'||name==='rectangle'?'add':name) {
+      const changed=tool!==name||operation!==op;
+      if (workspace && changed && drag?.mode==='stroke') finishStroke('cancel');
+      if (workspace && (changed || slot !== color)) refreshHover = true;
+      tool = name; slot = color; operation = op;
       request(false);
     },
     setMarkers(next) {

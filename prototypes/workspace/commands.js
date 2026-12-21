@@ -5,6 +5,7 @@ import {names,palette} from './generated.js';
 import {kinds,title} from './layout.js';
 import {cameraPlane} from './viewport.js';
 import {toggleNavigation} from './navigation.js';
+import {toolModes} from './tool-modes.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
@@ -184,6 +185,10 @@ export function createCommands(s,tools){
   for(const [id,icon,label] of tools){
     edit('tool.'+id,label,'Tools · Activate '+label+'.',()=>s.activate(id),
       {icon,aliases:[label.toLowerCase()],disabled:['select','cursor','eyedropper','box'].includes(id)?'':blocked});
+    for(const [mode,name] of Object.entries(toolModes[id]??{})){
+      edit(id+'.'+mode,label+' · '+name,'Tool Settings · Use '+label+' with '+name.toLowerCase()+'.',
+        ()=>s.activate(id,mode),{icon,disabled:blocked});
+    }
   }
   edit('brush.size','Brush size','Tool Settings · Change the size of the active brush.',(_,n)=>s.setWidth(n),
     {args:'1 | 3 | 5 | 7',parse:options(sizes),example:'brush size 3'});
@@ -243,8 +248,8 @@ export function createCommands(s,tools){
   }
   for(const action of ['add','paint','erase','select','eyedropper','line','rectangle','box','fill']){
     edit('voxel.'+action,'Voxel '+action,'Apply '+action+' at an exact grid position.',(_,xyz,axis)=>{
-      if(s.tool!==action)fail('Activate '+action+' first.');
-      s.apply(xyz,s.slot,action,axis);
+      if(s.tool!==action&&s.gesture!==action)fail('Activate '+action+' first.');
+      s.apply(xyz,s.slot,s.gesture,axis);
     },{args:'x y z',parse:t=>[point(t)],disabled:blocked,example:'voxel '+action+' '+centre});
   }
   for(const [name,label] of Object.entries(cameraLabels)){
@@ -308,11 +313,16 @@ export function createCommands(s,tools){
   }
   for(const name of ['left','right','up','down','nearer','deeper'])
     command('ghost.'+name,'Move ghost '+name,'Viewport','Move the editing target one voxel in the current view.',id=>nudge(s,id,name));
+  command('ghost.at','Preview tool at coordinates','Viewport','Show the affected voxels and count before committing.',(_,xyz)=>{
+    if(s.slice&&xyz[s.slice.axis]!==s.slice.index)fail('Choose a point on the active slice.');
+    desk.keyboardTarget=true;
+    s.ghostAt(xyz);
+  },{args:'x y z',parse:t=>[point(t)],example:'ghost at '+centre});
   command('ghost.apply','Apply tool','Viewport','Use the active tool at the ghost or cursor.',()=>{
     const p=[...(s.markers.ghost?.point||s.markers.cursor)];
     if(s.slice)p[s.slice.axis]=s.slice.index;
     if(!inside(p))fail('The target is outside the grid.');
-    s.apply(p,s.slot,s.tool);
+    s.apply(p,s.slot,s.gesture);
   },{disabled:blocked});
   command('ghost.place','Place cursor at ghost','Viewport','Move the cursor to the current editing target.',()=>{
     const p=s.markers.ghost?.point;

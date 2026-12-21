@@ -153,11 +153,11 @@ export function useCommands(s,tools,paused){
       log('voxel eyedropper '+point.join(' '),id,byId.get('voxel.eyedropper'),false);
       return;
     }
-    runAt(id,'voxel.'+action,point,axis);
+    runAt(id,'voxel.'+(action===s.gesture?s.tool:action),point,axis);
   };
   const strokeAt=(id,phase,point,slot,action,axis)=>{
     s.stroke(phase,point,slot,action,axis);
-    if(phase==='end')log(action+' stroke',id,byId.get('tool.'+action),false);
+    if(phase==='end')log(s.toolName+' stroke',id,byId.get('tool.'+s.tool),false);
   };
   function toggleStar(id){
     const stars=prefs.stars.includes(id)?prefs.stars.filter(s=>s!==id):[id,...prefs.stars];

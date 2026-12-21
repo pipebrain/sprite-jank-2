@@ -75,6 +75,8 @@ Use **Settings → Commands** or the **…** menu on the line to choose placemen
 | `view orient 1 -1 1` | Snap to the front-right-top corner |
 | `view roll right` | Rotate the selected camera 90° clockwise |
 | `cursor 8 8 8` | Set the persistent cursor in grid coordinates |
+| `erase connected` and then `ghost at 8 8 8` | Preview the connected colour at that cell in every view |
+| `ghost apply` | Apply the active tool at the preview point or, without a preview, at the 3D cursor |
 | `mirror x on` | Reflect edits across the grid’s X midpoint |
 | `view front` and then `reference 50` | Show the registered front image at 50% opacity |
 | `zoom 150` | Zoom the target camera and its linked peers |
@@ -126,9 +128,27 @@ The brush, colour, cursor and selection are shared across views. Navigating the 
 Choose a tool in **Tools** and edit its parameters in **Tool Settings**. Pick a swatch in **Colour**. Each window opens separately from **Window**. Closing a window keeps its values and the current tool active. These shortcuts refer to the Default profile.
 
 - **[** and **]** step through 1, 3, 5 and 7 cell brushes. Choose Cube or Sphere. Combine X, Y and Z mirrors. A slice limits edits to its plane, so mirroring across its fixed axis is disabled.
-- **Eyedropper** (I) or Alt/Option-click samples a colour and activates Paint. **Fill** (G) recolours face-connected cells of the sampled colour.
-- **Box Select** (M) selects occupied voxels for painting or erasing. **Line** (L) and **Rectangle** (R) add empty cells between endpoints. Drag or choose two endpoints. Use a slice for precise depth.
+- **Eyedropper** (I) or Alt/Option-click samples a colour and activates Paint. **Fill** (G) starts in Paint mode and follows face-connected cells of the sampled colour.
+- **Box Select** (M) selects occupied voxels for painting or erasing. **Line** (L) and **Rectangle** (R) start in Add mode. Drag or choose two endpoints. Use a slice for precise depth.
 - In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Right and Top use the corresponding image, while Back, Left and Bottom show its reverse. Kestrel can still display an excluded image for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the navigation gizmo.
+
+## Erase, paint or add with a shape
+
+Choose **Erase** (3 or E), then choose **Mode** in **Tool Settings**. Picking Erase again returns to Brush.
+
+| Mode | What it erases | Command |
+| --- | --- | --- |
+| Brush | A continuous stroke using the current brush size and shape | `erase brush` |
+| Line | Occupied cells along a line between two endpoints | `erase line` |
+| Rectangle | A filled rectangle on the first face or active slice, one cell deep | `erase rectangle` |
+| Connected colour | The clicked voxel and matching neighbours reached through shared faces | `erase connected` |
+| Matching colour | Every voxel of the sampled colour in scope, including disconnected and hidden patches | `erase matching` |
+
+Both colour modes sample the voxel you click. To remove a patch from just one face of the SJ2 cube, enable the corresponding slice first. Then use Box Select to narrow the area further if needed. An active selection limits both Erase and Paint. Connected colour cannot cross unselected cells. With Mirror enabled, a connected erase only starts at a reflected point if its colour matches the original. Matching colour already includes every match in scope.
+
+You can also choose **Line** or **Rectangle** and set **Operation** to **Add**, **Paint** or **Erase**. Add places new voxels beside a face. Paint and Erase act on the occupied face. **Fill → Erase** is the same as **Erase → Connected colour**. The command equivalents include `line paint`, `rectangle erase` and `fill erase`.
+
+Hover or drag to preview the affected cells and count in all four views. Red marks cells to erase. Each completed edit takes one Undo step. On the command line, enter one command per line. For example, on the starter cube try `erase rectangle`, `voxel erase 7 4 9`, `ghost at 15 4 13`. Check the preview of 45 cells, then enter `ghost apply` to commit or press Escape with the canvas focused to cancel. For a macro, record the mode and both coordinate commands, such as `line paint`, `voxel line 7 4 9`, `voxel line 15 4 9`.
 
 ## Flip a selection or slice
 

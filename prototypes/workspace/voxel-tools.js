@@ -22,6 +22,8 @@ function rectangle(start,end,axis,visit){
   volume(start,corner,visit);
 }
 
+const defaults={line:'add',rectangle:'add',fill:'paint',matching:'erase'};
+
 export function voxelTools({inside,key,size}){
   function box(start,end,occupied,slice){
     const points=[];
@@ -31,22 +33,47 @@ export function voxelTools({inside,key,size}){
     return points;
   }
 
-  function target(point,tool,{occupied,width,shape,mirror,slice},start=point,axis){
+  function target(point,tool,settings,start=point,axis){
     if(!inside(point)||!inside(start))return [];
-    const creating=['add','line','rectangle'].includes(tool);
+    const {occupied,width=1,shape,mirror=[],slice,selectionKeys,slot,operation=defaults[tool]??tool}=settings;
+    const creating=operation==='add';
     const cells=new Map();
     function eligible(p){
-      return inside(p)&&(!slice||p[slice.axis]===slice.index);
+      return inside(p)&&(!slice||p[slice.axis]===slice.index)&&
+        (creating||!selectionKeys||selectionKeys.has(key(p)));
     }
     function include(p){
       if(!eligible(p))return;
       const id=key(p);
-      if(occupied.has(id)!==creating)cells.set(id,p);
+      if(occupied.has(id)===creating)return;
+      if(operation==='paint'&&occupied.get(id)===slot)return;
+      cells.set(id,p);
+    }
+    // Erasing by colour always samples the clicked cell. A mirror cannot
+    // substitute a different colour or turn an empty click into an erase.
+    let sampled;
+    if(tool==='matching'||(tool==='fill'&&operation==='erase')){
+      if(!eligible(point))return [];
+      sampled=occupied.get(key(point));
+      if(!sampled)return [];
+    }
+    if(tool==='matching'){
+      // Every matching cell in scope already includes any mirrored copies.
+      // Decode only the matching sparse keys, using the active grid strides.
+      const matches=[],[sx,sy]=size;
+      for(const id of selectionKeys??occupied.keys()){
+        if(occupied.get(id)!==sampled)continue;
+        const row=Math.floor(id/sx);
+        const p=[id%sx,row%sy,Math.floor(row/sy)];
+        if(!slice||p[slice.axis]===slice.index)matches.push(p);
+      }
+      return matches;
     }
     function flood(seed){
       if(!eligible(seed))return;
       const colour=occupied.get(key(seed));
       if(!colour||cells.has(key(seed)))return;
+      if(operation==='erase'?colour!==sampled:colour===slot)return;
       const pending=[seed];
       cells.set(key(seed),seed);
       for(const p of pending){

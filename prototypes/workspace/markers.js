@@ -56,16 +56,33 @@ function selectionBox(ctx,view,ratio,points){
   outline(ctx,path,cyan,1.25,ratio);
 }
 
-// Keep the front grid of a brush. Outlining every full voxel would also
-// draw all the buried edges through it, especially on oblique views.
-function brushFaces(view, point, cells) {
+// A colour operation can cover a whole solid. Index its exposed faces
+// once for all views and skip interior cells before creating canvas paths.
+const surfaces=new WeakMap();
+function exposedFaces(points,stride){
+  if(surfaces.has(points))return surfaces.get(points);
+  // The renderer's padded strides keep neighbours distinct at grid edges.
+  const addresses=points.map(([x,y,z])=>x+y*stride[1]+z*stride[2]);
+  const occupied=new Set(addresses),surface=[];
+  for(let i=0;i<points.length;i++){
+    const id=addresses[i];
+    let mask=0;
+    for(let axis=0;axis<3;axis++){
+      if(!occupied.has(id-stride[axis]))mask|=1<<(axis*2);
+      if(!occupied.has(id+stride[axis]))mask|=2<<(axis*2);
+    }
+    if(mask)surface.push({point:points[i],mask});
+  }
+  surfaces.set(points,surface);
+  return surface;
+}
+
+function brushFaces(view, point, faces) {
   const path = new Path2D();
   view.facing.forEach((direction, axis) => {
-    if (Math.abs(direction) < 1e-7) return;
+    if (!(faces & (3<<(axis*2)))) return;
     const p = point.slice();
-    p[axis] += Math.sign(direction);
-    if (cells.has(p.join())) return;
-    if (direction < 0) p[axis]++;
+    if (direction > 0) p[axis]++;
     const a = (axis + 1)%3, b = (axis + 2)%3;
     path.moveTo(...view.project(...p));
     p[a]++; path.lineTo(...view.project(...p));
@@ -78,28 +95,31 @@ function brushFaces(view, point, cells) {
 
 function brush(ctx, view, model, ids, ratio, ghost, overlap) {
   if(ghost.tool==='box'&&ghost.points.length>1)return selectionBox(ctx,view,ratio,ghost.points);
-  const danger = ghost.invalid || ghost.tool === 'erase';
+  const danger = ghost.invalid || ghost.operation === 'erase';
   const color = danger ? red : ghost.tool === 'cursor' ? cyan :
     ghost.tool === 'select' ? '#ffffff' : ghost.color;
   const edge = danger || ghost.tool === 'cursor' ? color : '#ffffff';
   const dash = Math.max(1.8*ratio, Math.min(4*ratio, view.unit*.45));
   const points = ghost.points?.length ? ghost.points : [ghost.point];
-  const cells = new Set(points.map(p=>p.join()));
+  const single=points.length===1;
+  const facing=view.facing.reduce((bits,v,axis)=>Math.abs(v)<1e-7?bits:bits|((v>0?2:1)<<(axis*2)),0);
+  const surface=single?[{point:points[0],mask:facing}]:exposedFaces(points,model.stride);
   ctx.save();
-  for (const point of points) {
+  for (const {point,mask} of surface) {
+    if(!(mask&facing))continue;
     const hidden = obscured(view, model, ids, point, center(view, point));
-    const path = cells.size === 1 ? silhouette(view, point) : brushFaces(view, point, cells);
+    const path = single ? silhouette(view, point) : brushFaces(view, point, mask&facing);
     ctx.fillStyle = color + (hidden ? '50' : '99');
     ctx.fill(path);
     ctx.setLineDash(hidden || ghost.invalid ? [dash, dash*.8] : []);
-    const primary = cells.size === 1 || ghost.point.every((n,i)=>n === point[i]);
+    const primary = single || ghost.point.every((n,i)=>n === point[i]);
     ctx.globalAlpha = primary ? 1 : .72;
     outline(ctx, path, edge, primary ? 1.55 : .95, ratio);
     ctx.globalAlpha = 1;
   }
   // Preserve the exact cell footprint even at far zoom. Brackets make a
   // tiny target findable when it doesn't already have a cursor around it.
-  if (cells.size === 1 && view.unit < 7*ratio && !overlap) {
+  if (single && view.unit < 7*ratio && !overlap) {
     ctx.translate(...center(view, points[0]));
     ctx.scale(ratio, ratio);
     ctx.setLineDash([]);
@@ -170,7 +190,7 @@ export function drawOverlays(ctx, view, model, ids, ratio, markers) {
   const overlap = overlaps(ghost?.point);
   if (ghost) {
     brush(ctx, view, model, ids, ratio, ghost, overlap);
-    edge(ctx,view,ratio,center(view,ghost.point),ghost.invalid||ghost.tool==='erase'?red:ghost.color,true);
+    edge(ctx,view,ratio,center(view,ghost.point),ghost.invalid||ghost.operation==='erase'?red:ghost.color,true);
   }
   if (target && !edge(ctx,view,ratio,target,orange)) cursor(ctx, view, ratio, target, overlap || overlaps(selection));
   ctx.restore();
