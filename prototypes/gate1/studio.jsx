@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, Mouse, ChevronRight, TriangleAlert, Check, Focus, ScanLine, Info, FileImage,
 } from 'lucide-react';
 import {palette, names, notices, truth, references} from './generated.js';
-import {measurements, rebuild, example, history, editCells, materialize, views, rgba, size, exampleSize, configureGrid} from './model.js';
+import {measurements, rebuild, example, history, editCells, editPatch, materialize, views, rgba, size, exampleSize, configureGrid} from './model.js';
 import {startEngine,decodeExamples,decodePNG} from './runtime.js';
 import {createViewport} from './viewport.js';
 import './style.css';
@@ -385,6 +385,14 @@ function Studio({initial,pristine,solve,Workspace}) {
       return next===d?d:{...next,label:label+' '+count+' · '+xyz.join(', ')};
     });
   }
+  function transform(changes,label){
+    if(busyRef.current)return;
+    const next=editPatch(doc,changes);
+    if(next===doc)return;
+    const changed={...next,label};
+    dispatch(changed);
+    return changed;
+  }
   function exportModel(name=doc.name||'Kestrel'){
     const masks=report.masks.map(({projected,target,...metrics},i)=>({view:views[i].view,...metrics}));
     const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots)}));
@@ -411,7 +419,7 @@ function Studio({initial,pristine,solve,Workspace}) {
   },[modal,doc.blocked]);
   return <>
     {Workspace ? <Workspace {...{stack,doc,cells,report,busy,active,pick,update,documentId,replaceDocument,clearScene,makeExample,slot,setSlot,
-      edit,historyStep,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
+      edit,transform,historyStep,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
     <header className="topbar">
       <div className="brand"><Logo/>SpriteJank</div>
       <div className="crumb"><Box/>Kestrel <ChevronRight/><span>Reconstruction</span></div>

@@ -8,7 +8,7 @@ import {toggleNavigation} from './navigation.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
-  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2
+  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2
 } from 'lucide-react';
 
 const axes='xyz',sizes=[1,3,5,7];
@@ -53,22 +53,27 @@ function colourArg(text){
   if(slot<1)fail('Choose a palette name, hex colour or slot from 1 to '+(palette.length-1)+'.');
   return [slot];
 }
-function viewAxes(camera){
+function viewAxes(camera,slice){
   const {right,down}=cameraPlane(camera);
   const dominant=(vector,skip)=>[0,1,2].filter(index=>index!==skip)
     .reduce((a,b)=>Math.abs(vector[a])>=Math.abs(vector[b])?a:b);
   const x=dominant(right),y=dominant(down,x);
   const a=Math.sign(right[x]),b=Math.sign(down[y]);
-  return [[x,a],[y,b],[3-x-y,((x+1)%3===y?1:-1)*a*b]];
+  const basis=[[x,a],[y,b],[3-x-y,((x+1)%3===y?1:-1)*a*b]];
+  if(slice){
+    const depth=basis.findIndex(([axis])=>axis===slice.axis);
+    [basis[depth],basis[2]]=[basis[2],basis[depth]];
+  }
+  return basis;
+}
+export function flipAxes(camera={},slice){
+  const [horizontal,vertical]=viewAxes(camera,slice);
+  return [horizontal[0],vertical[0]];
 }
 function nudge(s,id,direction){
   const delta={left:[0,-1],right:[0,1],up:[1,-1],down:[1,1],deeper:[2,1],nearer:[2,-1]};
   const [dimension,sign]=delta[direction];
-  const basis=viewAxes(s.desk.cameras[id]||{});
-  if(s.slice){
-    const depth=basis.findIndex(([axis])=>axis===s.slice.axis);
-    [basis[depth],basis[2]]=[basis[2],basis[depth]];
-  }
+  const basis=viewAxes(s.desk.cameras[id]||{},s.slice);
   const [axis,step]=basis[dimension];
   const p=[...(s.markers.ghost?.point||s.markers.cursor)];
   if(s.slice)p[s.slice.axis]=s.slice.index;
@@ -198,6 +203,14 @@ export function createCommands(s,tools){
   },{aliases:['cancel']});
   edit('selection.box','Select box','Select the cells between two grid coordinates.',(_,a,b)=>s.selectBox(a,b),
     {syntax:'select box',args:'x y z x y z',example:'select box 0 0 0 '+centre,parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
+  for(const [dimension,direction] of ['Horizontal','Vertical'].entries()){
+    const label='Flip '+direction;
+    edit('flip.'+direction.toLowerCase(),label,'Edit · Reflect the selection or active slice in the targeted view.',id=>{
+      const axis=flipAxes(desk.cameras[id??desk.selectedView],s.slice)[dimension];
+      if(!s.flipTarget(axis,label))s.note('No change. The '+(s.selectedPoints.length?'selection':'slice')+' is empty or symmetric along '+'XYZ'[axis]+'.');
+    },{icon:dimension?FlipVertical2:FlipHorizontal2,
+      disabled:blocked||(!s.selectedPoints.length&&!s.slice?'Select voxels or enable a slice first.':'')});
+  }
   for(const mode of ['paint','erase']){
     const label=mode==='paint'?'Paint':'Erase';
     edit('selection.'+mode,label+' selection',label+' the selected cells.',()=>mode==='paint'?s.paintSelection():s.eraseSelection(),

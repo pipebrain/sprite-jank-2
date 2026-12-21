@@ -46,7 +46,9 @@ export function AppBar(){
     ['Examples',Box,[operation('SJ2 Cube',Box,'file.cube'),operation('Kestrel',FlaskConical,'file.clean')],busy]
   ];
   const preferences=['Settings…',Settings2,()=>run('settings.open')];
-  const edit=[['Undo',Undo2,undo,noUndo,shortcut('history.undo')],['Redo',Redo2,redo,noRedo,shortcut('history.redo')],null,operation('Clear Scene…',Trash2,'edit.clear'),null,preferences];
+  const edit=[['Undo',Undo2,undo,noUndo,shortcut('history.undo')],['Redo',Redo2,redo,noRedo,shortcut('history.redo')],null,
+    ...s.flips.map(({id,icon,label,disabled})=>[label,icon,()=>run(id),!!disabled,shortcut(id)]),
+    null,operation('Clear Scene…',Trash2,'edit.clear'),null,preferences];
   const search=['Search commands…',Search,()=>run('panel.commandList'),false,shortcut('panel.commandList')];
   const line=['Enter command…',SquareTerminal,()=>run('commands.open'),false,shortcut('commands.open')];
   const help=[

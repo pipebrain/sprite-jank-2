@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {createCommands,formatLine,parseLine} from './commands.js';
+import {createCommands,flipAxes,formatLine,parseLine} from './commands.js';
 import {keyGesture,useControls} from './controls.jsx';
 
 const key='spritejank.commands.v1';
@@ -116,7 +116,7 @@ export function useCommands(s,tools,paused){
     if(s.compact)s.go(kind);
     else desk.open(kind);
   }
-  const commands=createCommands({...s,openBar,openPanel,setLineMode},tools);
+  const commands=createCommands({...s,openBar,openPanel,setLineMode,note},tools);
   const controls=useControls(commands);
   const byId=new Map(commands.map(c=>[c.id,c]));
   function log(line,id,cmd,canReplay=true){
@@ -193,9 +193,12 @@ export function useCommands(s,tools,paused){
       note('Ran '+macro.name+'.');
     }finally{setPlaying(false);}
   }
-  const api={commands,controls,shortcut:id=>controls.shortcut(id),run,runAt,reason,applyAt,strokeAt,
+  const target=activeView(desk);
+  const axes=flipAxes(desk.cameras[target??desk.selectedView],s.slice);
+  const flips=['flip.horizontal','flip.vertical'].map((id,i)=>({...byId.get(id),axis:'XYZ'[axes[i]]}));
+  const api={commands,controls,shortcut:id=>controls.shortcut(id),run,runAt,reason,applyAt,strokeAt,flips,
     entries,clearLog:()=>writeLog([]),toggleRecord,
-    target:activeView(desk),activateView,line,setLine,quickOpen,openBar,dismissLine,lineMode,setLineMode,lineFocus,focusList,
+    target,activateView,line,setLine,quickOpen,openBar,dismissLine,lineMode,setLineMode,lineFocus,focusList,
     consumeLineFocus:()=>focusLine(0),consumeListFocus:()=>focusSearch(0),
     ...prefs,toggleStar,addMacro,removeMacro,play,playing,
     stop:()=>{cancel.current=true;},message,paused:paused||playing};

@@ -47,6 +47,9 @@
 .tool-options .option-row button:hover,.tool-options .selection-ops button:hover {border-color:var(--orange)}
 .slice-index input {min-width:0;width:100%;accent-color:var(--orange)}
 .slice-index output {min-width:2ch;font:12px var(--mono)}
+.flip-tools button {gap:5px}
+.flip-tools button svg {width:15px;height:15px}
+.flip-tools button:enabled svg {color:#ffc490}
 .selection-ops {flex-wrap:wrap}
 .selection-ops .tool-heading {font-size:11px}
 

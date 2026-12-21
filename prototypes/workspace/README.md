@@ -130,6 +130,16 @@ Choose a tool in **Tools** and edit its parameters in **Tool Settings**. Pick a 
 - **Box Select** (M) selects occupied voxels for painting or erasing. **Line** (L) and **Rectangle** (R) add empty cells between endpoints. Drag or choose two endpoints. Use a slice for precise depth.
 - In any of the six axis views, use the image button to toggle the registered reference and adjust opacity. Front, Right and Top use the corresponding image, while Back, Left and Bottom show its reverse. Kestrel can still display an excluded image for comparison. Orbit hides the overlay. The image stays aligned during zoom and pan. The viewport menu toggles the navigation gizmo.
 
+## Flip a selection or slice
+
+Choose **Edit → Flip Horizontal** or **Flip Vertical**. The same buttons appear in **Tool Settings** when you select voxels or enable a slice. The letters beside the icons show which world axes the buttons will flip. You can also run `flip horizontal` and `flip vertical` from the Command Line.
+
+- A selection takes priority. It flips within the bounds of the selected voxels, including gaps. The selection follows the moved voxels. If a move would overwrite an unselected voxel, the editor stops and leaves the model intact.
+- With no selection, a flip reflects the entire active slice about the grid centre. Other layers stay untouched. Each flip is one undo step. Brush mirror settings have no effect on flips.
+- The selected viewport determines horizontal and vertical. Rolling that view by a quarter turn swaps the axes. Orbit uses the nearest grid axes, as keyboard movement does. Use a straight-on view for precision.
+
+For example, to correct a mirrored underside on layer 4, choose **Bottom (−Z)**, clear any selection and enter `slice z 4`. Use **Flip Horizontal** (X), then `slice off` to inspect the full model.
+
 ## Use the navigation gizmo
 
 The default **Hybrid** combines labelled cube faces with signed XYZ axes. Drag to orbit, click a face or axis for a straight view, click an edge for a diagonal or a corner for an isometric view. Selecting the current face again switches to the opposite side. Right looks from +X and Left looks from −X. Hover or focus the gizmo to reveal Home, flip and 90° roll controls. They remain visible on touch screens. With the keyboard, focus a face or axis, cycle with arrows and press Enter or Space to select. Rotation lock prevents accidental orbit drags.

@@ -14,7 +14,7 @@ import {CommandLine,CommandList,CommandHistory,Macros} from './omnibar.jsx';
 import {AxisGuide} from './axes.jsx';
 import {drawReference} from './reference-overlay.js';
 import {title} from './layout.js';
-import {cameraLabels} from './commands.js';
+import {cameraLabels,flipAxes} from './commands.js';
 import {fitLinkedViews,navigate} from './navigation.js';
 
 export const Session=createContext(null);
@@ -96,7 +96,8 @@ function SceneViewport({api:{id}}){
       onCamera:readCamera,
       onResize:()=>{if(desk.linked.includes(id))fitLinkedViews(desk);},
       onNavigate:(next,command)=>{
-        const changed=desk.cameras[id]?.view!==next.view;
+        const previous=desk.cameras[id];
+        const changed=previous?.view!==next.view||flipAxes(previous).join()!==flipAxes(next).join();
         navigate(desk,id,next,command);
         if(changed)desk.publish();
       }

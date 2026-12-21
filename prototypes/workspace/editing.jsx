@@ -16,7 +16,7 @@ export const actions=[
   ['eyedropper',Pipette,'Eyedropper','I'],['box',BoxSelect,'Box Select','M'],
   ['line',Slash,'Line','L'],['rectangle',RectangleHorizontal,'Rectangle','R'],['fill',PaintBucket,'Fill','G']
 ];
-const {target,box}=voxelTools({inside,key,size});
+const {target,box,flip}=voxelTools({inside,key,size});
 const middle=()=>size.map(n=>Math.floor(n/2));
 const cursorKey='spritejank.kestrel.cursor.v1';
 const brush=tool=>['add','paint','erase'].includes(tool);
@@ -32,7 +32,7 @@ function savedCursor(){
   return middle();
 }
 
-export function useEditing({cells,slot,setSlot,edit,doc,documentId,busy},compact,go){
+export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,busy},compact,go){
   const reconstruction=doc.example===undefined?doc.refs.length>0:!!doc.example;
   const initialTool=reconstruction?'select':'add';
   const [current,setCurrent]=useState(documentId);
@@ -41,7 +41,14 @@ export function useEditing({cells,slot,setSlot,edit,doc,documentId,busy},compact
   const [grid,setGrid]=useState(gridDefaults);
   const construction=useMemo(()=>({...grid,width}),[grid,width]);
   const [slice,changeSlice]=useState(null);
-  const [cursor,place]=useState(reconstruction?savedCursor:middle),[selected,select]=useState([]);
+  const [cursor,place]=useState(reconstruction?savedCursor:middle),[selected,setSelected]=useState([]);
+  // Follow a sparse selection across flips and undo without putting UI state
+  // in project files. Selecting again ends the previous selection's history.
+  const versions=useRef(new WeakMap());
+  function select(points){
+    versions.current=new WeakMap();
+    setSelected(points);
+  }
   const [hover,setHover]=useState(null),[anchor,setAnchor]=useState(null);
   const [draft,setDraft]=useState(null),drag=useRef(null);
   // Discard coordinates from the old lattice before any viewport sees them.
@@ -74,8 +81,9 @@ export function useEditing({cells,slot,setSlot,edit,doc,documentId,busy},compact
       setTool('add');setHover(null);select([]);
       return;
     }
-    select(old=>old.some(p=>!occupied.has(key(p)))?old.filter(p=>occupied.has(key(p))):old);
-  },[occupied,cancelStroke,doc.label]);
+    const restored=versions.current.get(doc);
+    setSelected(old=>restored??(old.some(p=>!occupied.has(key(p)))?old.filter(p=>occupied.has(key(p))):old));
+  },[occupied,cancelStroke,doc]);
 
   // An old viewport's delayed leave must not clear another viewport's target.
   const preview=useCallback((id,point,action)=>{
@@ -105,6 +113,20 @@ export function useEditing({cells,slot,setSlot,edit,doc,documentId,busy},compact
   }
   function editSelection(mode){
     if(!blocked&&selection)edit(selection,mode==='erase'?0:slot,mode,selectedPoints);
+  }
+  function flipTarget(axis,label){
+    if(blocked||(!selection&&!slice))return false;
+    const {changes,moved}=flip(axis,{occupied,selectedPoints,slice});
+    cancelStroke();setHover(null);
+    if(!changes.length)return false;
+    const scope=selection?'selection':'slice '+'XYZ'[slice.axis]+' = '+slice.index;
+    const next=transform(changes,label+' · '+scope);
+    if(next&&selection){
+      versions.current.set(doc,selectedPoints);
+      versions.current.set(next,moved);
+      setSelected(moved);
+    }
+    return !!next;
   }
   function sample(point){
     const colour=valid(point)&&occupied.get(key(point));
@@ -176,7 +198,7 @@ export function useEditing({cells,slot,setSlot,edit,doc,documentId,busy},compact
     cancelStroke();setHover(null);select([]);setTool('select');
   }
   return {tool:active,markers,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
-    slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,stroke,cancelStroke,
+    slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,flipTarget,stroke,cancelStroke,
     paintSelection:()=>editSelection('paint'),eraseSelection:()=>editSelection('erase')};
 }
 
@@ -250,6 +272,12 @@ export function ToolSettings({session}){
       <input type="range" aria-label="Slice index" min="0" max={size[axis]-1} value={slice.index}
         onChange={e=>run('slice.set',{axis,index:+e.target.value})}/>
       <output>{slice.index}</output></label>}
+    {(selectedPoints.length>0||slice)&&<div className="option-row flip-tools">
+      <span>{selectedPoints.length?'Flip selection':'Flip slice'}</span>
+      {session.flips.map(({id,label,icon:Icon,disabled,axis})=>
+        <button key={id} aria-label={label} title={disabled||label+' · '+axis+' axis'}
+          disabled={!!disabled} onClick={()=>run(id)}><Icon/>{axis}</button>)}
+    </div>}
     {selectedPoints.length>0&&<div className="selection-ops">
       <div className="tool-heading">{selectedPoints.length} selected</div>
       <IconButton icon={Paintbrush} label="Paint selection" disabled={blocked} onClick={()=>run('selection.paint')}/>

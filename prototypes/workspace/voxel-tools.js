@@ -81,5 +81,43 @@ export function voxelTools({inside,key,size}){
     }
     return [...cells.values()];
   }
-  return {box,target};
+  // Read both halves from the same snapshot. A box selection carries its
+  // holes with it, while a slice uses the full width or height of the grid.
+  function flip(axis,{occupied,selectedPoints,slice}){
+    const changes=[],moved=[];
+    const selection=selectedPoints.length>0;
+    if(![0,1,2].includes(axis)||axis===slice?.axis||(!selection&&!slice))return {changes,moved};
+    let sum=size[axis]-1;
+    if(selection){
+      let min=Infinity,max=-Infinity;
+      for(const p of selectedPoints){
+        min=Math.min(min,p[axis]);
+        max=Math.max(max,p[axis]);
+      }
+      sum=min+max;
+    }
+    // A selection may have acquired unselected neighbours during editing.
+    // Never move or overwrite them when a reflected cell would collide.
+    const selected=selection&&new Set(selectedPoints.map(key));
+    function swap(p){
+      const q=p.slice();
+      q[axis]=sum-p[axis];
+      const a=occupied.get(key(p))??0,b=occupied.get(key(q))??0;
+      if(selection){
+        if(b&&!selected.has(key(q)))throw Error('Flip would overwrite an unselected voxel. Select the whole area first.');
+        moved.push(q);
+        if(b&&p[axis]>q[axis])return;
+      }
+      if(a!==b)changes.push([...p,b],[...q,a]);
+    }
+    if(selection)selectedPoints.forEach(swap);
+    else if(sum>0){
+      const lo=[0,0,0],hi=size.map(n=>n-1);
+      lo[slice.axis]=hi[slice.axis]=slice.index;
+      hi[axis]=Math.floor((sum-1)/2);
+      volume(lo,hi,swap);
+    }
+    return {changes,moved};
+  }
+  return {box,target,flip};
 }

@@ -150,16 +150,30 @@ export function editCell(doc,point,slot) {
 // override map only on the first real change, even for a large selection.
 export function editCells(doc,points,slot) {
   if (doc.blocked || !Number.isInteger(slot) || slot<0 || slot>=alphabet.length) return doc;
+  return writeCells(doc,points,slot);
+}
+
+// A transform can change several colours and clear vacated cells at once.
+// Use the same sparse overrides and no-op rules as a uniform brush stroke.
+export function editPatch(doc,cells) {
+  if(doc.blocked||!cells.length)return doc;
+  // Reject the entire transform if either endpoint of a swap is invalid.
+  if(cells.some(c=>c.length!==4||!inside(c)||!Number.isInteger(c[3])||c[3]<0||c[3]>=alphabet.length))return doc;
+  return writeCells(doc,cells);
+}
+
+function writeCells(doc,points,uniform) {
   const base=points.length>1 ? new Map(doc.base.map(c=>[key(c),c[3]])) : null;
   let edits=doc.edits;
   for(const point of points){
-    if(point.length!==3 || !inside(point))continue;
+    if(uniform!==undefined&&(point.length!==3||!inside(point)))continue;
+    const slot=uniform??point[3];
     const id=key(point);
     const original=(base ? base.get(id) : doc.base.find(c=>key(c)===id)?.[3]) ?? 0;
     if((edits.get(id)?.[3] ?? original)===slot)continue;
     if(edits===doc.edits)edits=new Map(edits);
     if(original===slot)edits.delete(id);
-    else edits.set(id,[...point,slot]);
+    else edits.set(id,[point[0],point[1],point[2],slot]);
   }
   return edits===doc.edits?doc:{...doc,edits};
 }
