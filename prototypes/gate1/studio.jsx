@@ -110,25 +110,38 @@ function MaskEditor({source,view,dismiss,apply,slot:initial}) {
     <footer><button onClick={dismiss}>Cancel</button><button className="primary" onClick={()=>apply(stack.present)}>Apply mask</button></footer>
   </Dialog>;
 }
-function Importer({initial,dismiss,apply}) {
+export function Importer({initial,dismiss,apply,maxAxis,oversize,validateName}) {
   const [index,setIndex]=useState(initial), [error,setError]=useState(''), [reading,setReading]=useState(false);
+  const [pending,preview]=useState(null);
+  const input=useRef();
   const view=views[index];
+  async function read(e){
+    const file=e.target.files[0];
+    if(!file)return;
+    e.target.value='';setError('');setReading(true);
+    try{
+      validateName?.(file.name);
+      const image=await decodePNG(file,index,maxAxis);
+      // A cancelled file read must not edit a subsequently opened project.
+      if(!input.current)return;
+      const ref={...image,custom:true,filename:file.name,shifted:false,modified:false};
+      if(oversize&&(ref.width>view.width||ref.height>view.height))preview(ref);
+      else apply(index,ref);
+    }catch(err){setError(err.message);}
+    finally{setReading(false);}
+  }
   return <Dialog title="Import reference" dismiss={dismiss}>
-    <div className="bodytext">
+    {pending?oversize(index,pending,()=>preview(null)):<div className="bodytext">
       <label>Assign view<select value={index} disabled={reading} onChange={e=>{setIndex(+e.target.value);setError('');}}>
         {views.map((v,i)=><option key={i} value={i}>{v.label} · {v.width} × {v.height} px</option>)}
       </select></label>
-      <p>Choose a transparent PNG up to {view.width} × {view.height} pixels and 4 MiB. Each pixel represents one voxel. Colours snap to the project palette. Alpha below 128 is empty.</p>
+      <p>Choose a PNG up to {maxAxis??view.width} × {maxAxis??view.height} pixels and 4 MiB. Each pixel represents one voxel. Colours snap to the project palette. Alpha below 128 is empty.</p>
+      {oversize&&<p>If the image exceeds this view, you can review grid options before importing.</p>}
       <label className="fileButton"><Upload size={18}/>Choose PNG
-        <input type="file" accept="image/png" disabled={reading} onChange={async e=>{
-          const file=e.target.files[0]; if(!file)return;
-          e.target.value='';setReading(true);
-          try {const ref=await decodePNG(file,index);apply(index,{...ref,custom:true,filename:file.name});}
-          catch(err){setError(err.message);setReading(false);}
-        }}/>
+        <input ref={input} type="file" accept="image/png" disabled={reading} onChange={read}/>
       </label>
       {error&&<p role="alert">{error}</p>}
-    </div>
+    </div>}
   </Dialog>;
 }
 function Help({dismiss,workspace}) {
@@ -341,6 +354,9 @@ function Studio({initial,pristine,solve,Workspace}) {
   const [active,pick]=useState(0), [slot,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
   const [expanded,expand]=useState(false), [modal,show]=useState(null), [error,setError]=useState('');
   const [busy,setBusy]=useState(false), busyRef=useRef(false);
+  // Import and batched Undo/Redo can cross grid sizes. Resolve the final
+  // document's strides before reading any sparse edits or projections.
+  if(Workspace&&doc.size.some((n,i)=>n!==size[i]))configureGrid(doc.size,!!doc.example);
   const cells=useMemo(()=>materialize(doc),[doc]);
   const truthCells=useMemo(()=>!Workspace||doc.example?readTruth():null,[doc.example]);
   const report=useMemo(()=>measurements(cells,doc.refs,truthCells),[cells,doc.refs,truthCells]);
@@ -349,6 +365,11 @@ function Studio({initial,pristine,solve,Workspace}) {
   const openMask=(index=active)=>{setMaskIndex(index);show('mask');};
   const dismiss=()=>show(null);
   function historyStep(dir){if(!busyRef.current){dispatch(dir);setError('');}}
+  function importReference(index,ref,grown){
+    if(grown)dispatch(grown);
+    else update(ref,index);
+    pick(index);dismiss();
+  }
   async function build(refs,reset=false,label) {
     if(busyRef.current) return;
     busyRef.current=true;setBusy(true);setError('');
@@ -419,7 +440,7 @@ function Studio({initial,pristine,solve,Workspace}) {
   },[modal,doc.blocked]);
   return <>
     {Workspace ? <Workspace {...{stack,doc,cells,report,busy,active,pick,update,documentId,replaceDocument,clearScene,makeExample,slot,setSlot,
-      edit,transform,historyStep,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
+      edit,transform,historyStep,importReference,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
     <header className="topbar">
       <div className="brand"><Logo/>SpriteJank</div>
       <div className="crumb"><Box/>Kestrel <ChevronRight/><span>Reconstruction</span></div>
@@ -451,7 +472,7 @@ function Studio({initial,pristine,solve,Workspace}) {
     </main>}
     {error&&<div role="alert" className="toast">{error}<IconButton icon={X} label="Dismiss" onClick={()=>setError('')}/></div>}
     {modal==='help'&&<Help dismiss={dismiss} workspace={!!Workspace}/>}
-    {modal==='import'&&<Importer initial={active} dismiss={dismiss} apply={(i,r)=>{dismiss();pick(i);update({...r,shifted:false,modified:false},i);}}/>}
+    {!Workspace&&modal==='import'&&<Importer initial={active} dismiss={dismiss} apply={importReference}/>}
     {modal==='mask'&&<MaskEditor source={doc.refs[maskIndex]} view={views[maskIndex]} slot={slot} dismiss={dismiss}
       apply={slots=>{dismiss();update({slots,modified:true,enabled:true},maskIndex);}}/>}
   </>;

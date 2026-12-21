@@ -40,7 +40,7 @@ export function startEngine() {
   return {ready,solve};
 }
 
-export async function decodePNG(blob,index) {
+export async function decodePNG(blob,index,maxAxis) {
   // A 512 × 512 reference may already exceed 1 MiB before PNG metadata.
   if (blob.size>4*1024*1024) throw Error('Choose a PNG up to 4 MiB.');
   const header=new Uint8Array(await blob.slice(0,24).arrayBuffer());
@@ -48,8 +48,11 @@ export async function decodePNG(blob,index) {
       String.fromCharCode(...header.slice(12,16))!=='IHDR') throw Error('Choose a valid PNG image.');
   const view=views[index], size=new DataView(header.buffer);
   const width=size.getUint32(16), height=size.getUint32(20);
-  if (!width || !height || width>view.width || height>view.height)
-    throw Error(view.label+' accepts PNGs up to '+view.width+' × '+view.height+' pixels.');
+  // Bound decoded pixels before allocating the bitmap. Workspace guides can
+  // propose a larger grid, while the standalone solver has a fixed plane.
+  const w=maxAxis??view.width,h=maxAxis??view.height;
+  if (!width || !height || width>w || height>h)
+    throw Error((maxAxis?'Reference images':view.label)+' must fit within '+w+' × '+h+' pixels.');
   const image=await createImageBitmap(blob);
   try {
     if (image.width!==width || image.height!==height) throw Error('Image orientation changes its dimensions.');

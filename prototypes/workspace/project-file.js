@@ -11,6 +11,10 @@ const integer=(n,lo,hi)=>Number.isInteger(n)&&n>=lo&&n<=hi;
 const printable=(s,limit)=>typeof s==='string'&&s.trim().length>0&&s.length<=limit&&
   !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(s);
 
+export function validateReferenceFilename(name){
+  check(printable(name,512),'Rename the PNG using 1–512 printable characters.');
+}
+
 export function validateSize(size){
   check(Array.isArray(size)&&size.length===3&&[...size].every(n=>integer(n,1,maxGridAxis)),
     'Use three whole dimensions from 1 to '+maxGridAxis+'.');
@@ -44,7 +48,7 @@ function references(raw,[x,y,z],writing){
       ref[key]=r[key];
     }
     if(r.filename!==undefined){
-      check(printable(r.filename,512),'Invalid reference filename.');
+      validateReferenceFilename(r.filename);
       ref.filename=r.filename;
     }
     return ref;

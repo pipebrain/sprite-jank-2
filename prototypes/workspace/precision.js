@@ -46,7 +46,7 @@ export function usePrecision({tool,selectMode,doc,documentId,occupied,selectedPo
     const lo=[0,0,0],hi=size.map(n=>n-1);
     lo[slice.axis]=hi[slice.axis]=slice.index;
     return {lo,hi};
-  },[slice,documentId]);
+  },[slice,documentId,doc.size]);
   const bounds=target==='selection'?region??actualBounds:actualBounds??(kind==='rotate'?sliceBounds:null);
   const pivotPoint=pivot==='cursor'?cursor:pivot==='slice'&&sliceBounds?centre(sliceBounds):bounds?centre(bounds):cursor;
   const fallback=kind==='rotate'?axes[slice?.axis??2]:kind==='extrude'?'z+':handles[0];

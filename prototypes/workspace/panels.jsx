@@ -68,8 +68,8 @@ function overlays(ctx,view,model,ids,ratio,markers){
 }
 
 function Viewport(props){
-  const {documentId}=useContext(Session);
-  return <SceneViewport key={documentId} {...props}/>;
+  const {documentId,doc}=useContext(Session);
+  return <SceneViewport key={documentId+':'+doc.size.join()} {...props}/>;
 }
 
 function SceneViewport({api:{id}}){

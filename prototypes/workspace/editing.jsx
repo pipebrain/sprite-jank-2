@@ -40,6 +40,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const reconstruction=doc.example===undefined?doc.refs.length>0:!!doc.example;
   const initialTool=reconstruction?'select':'add';
   const [current,setCurrent]=useState(documentId);
+  const [dimensions,rememberSize]=useState(doc.size);
   const [tool,setTool]=useState(initialTool),[width,setWidth]=useState(1);
   const [choice,setChoice]=useState(null);
   const [shape,setShape]=useState('cube'),[mirror,setMirror]=useState([false,false,false]);
@@ -60,6 +61,15 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   }
   const [hover,setHover]=useState(null),[anchor,setAnchor]=useState(null);
   const [draft,setDraft]=useState(null),drag=useRef(null);
+  // Grid growth keeps coordinates. Undo may shrink the grid under a cursor,
+  // slice or selection placed since the import.
+  if(dimensions!==doc.size){
+    rememberSize(doc.size);
+    setHover(null);setAnchor(null);setDraft(null);setMarquee(null);
+    if(!valid(cursor))place(cursor.map((v,i)=>Math.min(v,size[i]-1)));
+    if(slice&&slice.index>=size[slice.axis])changeSlice(null);
+    if((region&&!valid(region.hi))||selected.some(p=>!valid(p)))select([]);
+  }
   // Discard coordinates from the old lattice before any viewport sees them.
   // A tab switch, stroke or undo keeps the same document ID.
   if(current!==documentId){
@@ -77,7 +87,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
       has:id=>!!slots[id],get:id=>slots[id]||undefined,
       *keys(){for(const cell of cells)yield key(cell);}
     };
-  },[cells,documentId]);
+  },[cells,documentId,doc.size]);
   const blocked=doc.blocked||busy;
   const active=blocked&&drawing(tool)?'select':tool;
   const selectMode=active==='select'?choice??'single':'single';

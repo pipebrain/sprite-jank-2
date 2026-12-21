@@ -105,6 +105,14 @@ export function useProjects(state,notify){
   const volatile=useRef(false);
   const dismiss=()=>{ask(null);report('');};
   const failed=e=>notify(e.message||'Could not complete the file operation.');
+  function guideNotice(index){
+    const angle=['Front','Right','Top'][index];
+    notify('PNG imported. Use the image button in '+angle+' view to show the guide.');
+  }
+  function importReference(index,ref,grown){
+    state.importReference(index,ref,grown);
+    if(!doc.example)guideNotice(index);
+  }
   function storageStatus(backend){
     if(backend==='memory'&&!volatile.current)notify('Recovery storage unavailable. Save to a file to keep your work.');
     volatile.current=backend==='memory';
@@ -152,9 +160,13 @@ export function useProjects(state,notify){
   function install(next){
     dismiss();
     offerRecovery(null);
-    const {doc,handle=null,recovery=false,imported=false,fresh=false}=next;
+    const {doc,handle=null,recovery=false,imported=false,fresh=false,reference}=next;
     replaceDocument(doc);
-    setFile({name:doc.name,saved:recovery||imported?null:doc,handle,needsName:!handle});
+    if(reference!==undefined){
+      state.pick(reference);
+      guideNotice(reference);
+    }
+    setFile({name:doc.name,saved:recovery||imported||reference!==undefined?null:doc,handle,needsName:!handle});
     store.clearRecovery().catch(failed);
     if(!recovery&&!imported&&!fresh)store.remember(doc).then(storageStatus).catch(failed);
     if(recovery)notify('Recovered local copy. Save As to keep it as a file.');
@@ -233,5 +245,7 @@ export function useProjects(state,notify){
     <button onClick={()=>openRecent(offer)}><History/><span>Recover {offer.name}</span></button>
     <button onClick={()=>offerRecovery(null)} aria-label="Dismiss recovery suggestion"><X/></button>
   </div>;
-  return {dirty,working,projectName:file.name,fileAction,prompt:prompt||problem,dialogContent,exportModel:()=>state.exportModel(file.name)};
+  const newFromReference=(doc,reference)=>replace({doc,fresh:true,reference});
+  return {dirty,working,projectName:file.name,fileAction,importReference,newFromReference,
+    prompt:prompt||problem,dialogContent,exportModel:()=>state.exportModel(file.name)};
 }

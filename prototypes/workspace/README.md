@@ -50,7 +50,9 @@ Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole numb
 
 - **File → Examples** opens the starter cube or Kestrel. Open `Workspace.html#kestrel` to start directly with the robot, as the reconstruction tests do.
 - **Help → Tutorials → Reference Alignment** opens the shifted Kestrel side image. Set its Y offset to +3 to restore the silhouette match.
-- **File → Import Reference Image (PNG)** adds an aligned guide to a hand-built scene. The image must fit the selected plane, up to 512 × 512 pixels and 4 MiB. In a Kestrel reconstruction, the original 32 × 20 × 48 volume and its masks continue to drive the solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
+- **File → Import Reference Image (PNG)** accepts images up to 512 × 512 pixels and 4 MiB. Each pixel maps to one grid cell. Colours snap to the project palette and alpha below 128 is empty. Choose Front (X × Z), Side (Y × Z) or Top (X × Y). Use the image button in Front, Right or Top view to show the guide. A guide alone adds no voxels to a hand-built scene.
+- If the image is larger than the chosen plane, **Grow grid and import** expands only the necessary axes. Voxels and other guides keep their positions. One Undo restores the previous grid and guide. **New project from PNG** starts an empty project with the image at native size and up to 16 layers of depth. It uses fewer layers if needed to stay within 2,097,152 cells.
+- When the current project cannot grow within that budget or uses Kestrel’s fixed 32 × 20 × 48 reconstruction, only the new-project option is available for oversized images. Masks that fit Kestrel still drive its solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
 
 ## Customize the interface
 
