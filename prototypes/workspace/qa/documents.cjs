@@ -62,6 +62,8 @@ async function exercise(browser,offline){
     await file(/^New…/);
     await button('Custom').click();
     for(const axis of 'XYZ')await dialog().getByLabel('Size '+axis).fill('128');
+    assert(await button('Create').isEnabled());
+    await dialog().getByLabel('Size X').fill('129');
     assert(await button('Create').isDisabled());
     await button('Empty').click();
     await button('Create').click();

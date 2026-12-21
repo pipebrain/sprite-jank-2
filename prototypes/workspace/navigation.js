@@ -1,5 +1,7 @@
 import {cameraPlane} from './viewport.js';
 
+export const cameraLabels={Front:'Front (−Y)',Back:'Back (+Y)',Side:'Right (+X)',Left:'Left (−X)',Top:'Top (+Z)',Bottom:'Bottom (−Z)',Orbit:'Orbit'};
+
 // Store one point in grid coordinates, including the depth that a single
 // orthographic pane can't show. Each pane projects it through its own axes.
 const origin=()=>cameraPlane({view:'Front'}).center;

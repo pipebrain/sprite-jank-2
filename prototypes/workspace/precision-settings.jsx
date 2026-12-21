@@ -1,6 +1,7 @@
 import React,{createContext,useContext,useRef,useState} from 'react';
 import {Check,Minus,Plus,X} from 'lucide-react';
 import {size} from './model.js';
+import {maxGridAxis} from './project-file.js';
 import './precision-settings.css';
 
 const axes=['X','Y','Z'];
@@ -21,7 +22,7 @@ function Choice({name,label,value,choices,onChange}){
 
 // All three input paths change the preview only. Keep a partial sign or
 // blank while typing, and keep a scrub relative to the original press.
-function NumberField({name,label,axis,value,onChange,onRestore,step=1,min=-128,max=128,disabled=false,mixed=false}){
+function NumberField({name,label,axis,value,onChange,onRestore,step=1,min=-maxGridAxis,max=maxGridAxis,disabled=false,mixed=false}){
   const [draft,setDraft]=useState(null);
   const drag=useRef(null);
   const report=useContext(FieldError);

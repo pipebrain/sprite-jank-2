@@ -118,7 +118,7 @@ function Importer({initial,dismiss,apply}) {
       <label>Assign view<select value={index} disabled={reading} onChange={e=>{setIndex(+e.target.value);setError('');}}>
         {views.map((v,i)=><option key={i} value={i}>{v.label} · {v.width} × {v.height} px</option>)}
       </select></label>
-      <p>Choose a transparent PNG up to {view.width} × {view.height} pixels and 1 MB. Each pixel represents one voxel. Colours snap to the project palette. Alpha below 128 is empty.</p>
+      <p>Choose a transparent PNG up to {view.width} × {view.height} pixels and 4 MiB. Each pixel represents one voxel. Colours snap to the project palette. Alpha below 128 is empty.</p>
       <label className="fileButton"><Upload size={18}/>Choose PNG
         <input type="file" accept="image/png" disabled={reading} onChange={async e=>{
           const file=e.target.files[0]; if(!file)return;

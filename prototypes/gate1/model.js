@@ -23,7 +23,8 @@ const alphabet = '.123456789ABC';
 
 export function renderView(cells, {width,height,ray}) {
   const slots = new Uint8Array(width*height);
-  const depth = new Uint8Array(width*height).fill(255);
+  // A ray can cross 512 cells. Depth 255 is a valid voxel coordinate.
+  const depth = new Uint16Array(width*height).fill(0xffff);
   for (const cell of cells) {
     const [u,v,d] = ray(cell), i = v*width + u;
     if (d < depth[i]) {
@@ -163,13 +164,16 @@ export function editPatch(doc,cells) {
 }
 
 function writeCells(doc,points,uniform) {
-  const base=points.length>1 ? new Map(doc.base.map(c=>[key(c),c[3]])) : null;
+  // One byte per grid cell (at most 2 MiB) avoids building millions of
+  // temporary [key, colour] pairs when painting a dense base.
+  const base=points.length>1&&doc.base.length ? new Uint8Array(size[0]*size[1]*size[2]) : null;
+  if(base)for(const cell of doc.base)base[key(cell)]=cell[3];
   let edits=doc.edits;
   for(const point of points){
     if(uniform!==undefined&&(point.length!==3||!inside(point)))continue;
     const slot=uniform??point[3];
     const id=key(point);
-    const original=(base ? base.get(id) : doc.base.find(c=>key(c)===id)?.[3]) ?? 0;
+    const original=(base ? base[id] : doc.base.find(c=>key(c)===id)?.[3]) ?? 0;
     if((edits.get(id)?.[3] ?? original)===slot)continue;
     if(edits===doc.edits)edits=new Map(edits);
     if(original===slot)edits.delete(id);

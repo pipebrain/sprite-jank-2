@@ -17,7 +17,7 @@ const hooks = registerHooks({
     return result;
   },
 });
-const { digest, hashObject, makeBundle, validateProfile } = await import('../core/manifest.js');
+const { digest, hashObject, makeBundle, renderFrame, validateProfile } = await import('../core/manifest.js');
 const { packDoom } = await import('../adapters/doom.js');
 const { packFlare } = await import('../adapters/flare.js');
 const { png } = await import('../adapters/png.js');
@@ -93,8 +93,39 @@ test('the profile rejects unknown fields, invalid directions, excessive dimensio
     p => { p.targets[0].id = p.targets[1].id; }, p => { p.targets[0].projection = 'unknown'; },
     p => { p.directions[1][1] = 0; }, p => { p.directions[0][1] = NaN; },
     p => { p.cameras[0].pivot[0] = -1; }, p => { p.cameras[0].pitchDeg = 90; },
-    p => { p.cameras[0].width = 513; }, p => Object.assign(p.cameras[0], { width: 512, height: 512 }),
+    p => { p.cameras[0].width = 2049; }, p => Object.assign(p.cameras[0], { width: 512, height: 512 }),
   ]) assert.throws(() => validateProfile(edit(profile, change)), Error);
+});
+
+test('a single frame matches the walk and validates its camera, direction, sample and layer order', () => {
+  const images = renderFrame(asset,profile,'raised','SE',3);
+  for (const pass of ['body','gear','flat']) assert.deepEqual(images[pass],read('raised-SE-3',pass));
+  for (const args of [['missing','S',0],['level','X',0],['level','S',8]]) {
+    assert.throws(() => renderFrame(asset,profile,...args), /Invalid frame selection/);
+  }
+  for (const dims of [{width:2049},{height:2049},{height:0},{width:1024.5}]) {
+    const bad = edit(profile,p => Object.assign(p.cameras[0],dims));
+    assert.throws(() => renderFrame(asset,bad,'level','S',0), /Invalid camera/);
+  }
+  const wrongOrder = edit(profile,p => p.gearInFront.push('SW'));
+  assert.throws(() => renderFrame(asset,wrongOrder,'level','SW',0), /order disagrees/);
+});
+
+test('one 2048-square still fits while a retained walk keeps its aggregate pixel budget', async () => {
+  const large = edit(profile,p => {
+    p.cameras.length = p.directions.length = p.targets.length = 1;
+    p.gearInFront = [];
+    Object.assign(p.cameras[0], {width:2048,height:2048,pivot:[1024,1058],scale:1});
+  });
+  await assert.rejects(makeBundle(asset,large), /Render budget/);
+  validateProfile(edit(large,p => { p.cameras[0].height = 256; p.cameras[0].pivot[1] = 128; }));
+  const {flat} = renderFrame(asset,large,'level','S',0);
+  assert.equal(flat.length,2048*2048*4);
+  assert.equal(flat[3],0);
+  assert.equal(flat[(1024*2048+1024)*4+3],255);
+  const file = Buffer.from(await png(2048,2048,flat));
+  assert.equal(file.readUInt32BE(16),2048);
+  assert.equal(file.readUInt32BE(20),2048);
 });
 
 test('invalid animation, clipping and incorrect depth composition are explicit failures', async () => {

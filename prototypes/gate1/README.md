@@ -14,7 +14,7 @@ Open `dist/Kestrel.html` directly in Chromium. It starts offline and uses the [v
 
 ## What the scores measure
 
-Kestrel is a [procedurally authored](fixture.js) 45-voxel-tall survey robot. Its red antenna and opposite wrist marking distinguish the sides. The grid is 32 × 20 × 48, the model faces −Y and +Z is up. [Generation](generate.mjs) writes three real RGBA images in `dist/fixtures/`. Front is 32 × 48, Side is 20 × 48 from +X (Froxel calls this `left`), and Top is 32 × 20. Slot zero is empty. Twelve opaque colours are available. Imports use one cell per pixel, nearest RGB palette matching and alpha ≥128. Transparent PNGs must fit the assigned grid and be at most 1 MiB.
+Kestrel is a [procedurally authored](fixture.js) 45-voxel-tall survey robot. Its red antenna and opposite wrist marking distinguish the sides. The grid is 32 × 20 × 48, the model faces −Y and +Z is up. [Generation](generate.mjs) writes three real RGBA images in `dist/fixtures/`. Front is 32 × 48, Side is 20 × 48 from +X (Froxel calls this `left`), and Top is 32 × 20. Slot zero is empty. Twelve opaque colours are available. Imports use one cell per pixel, nearest RGB palette matching and alpha ≥128. Transparent PNGs must fit the assigned grid and be at most 4 MiB.
 
 The [browser](runtime.js) decodes all three images before reconstruction. The [worker request](model.js) contains only view masks, palette legends and grid settings. The original 7,006-cell volume, also written to `dist/fixtures/truth.json`, enters the evaluation path separately. The browser hides that comparison for user imports.
 
@@ -40,7 +40,7 @@ Build [the spike](../froxel-wasm/README.md) first if its local distribution is a
 From this directory, use Node 26, Python 3, Vite 6.4.6 and Playwright for Node with Chromium. Set `NODE_PATH` and `CHROMIUM_PATH` if using an external Playwright installation and browser.
 
 ```sh
-node --test qa/model.test.js
+node --test qa/*.test.js
 python3 -B build.py
 node qa/browser.cjs
 node qa/viewport.cjs

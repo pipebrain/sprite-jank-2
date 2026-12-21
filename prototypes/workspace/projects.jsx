@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Box,Grid3X3,Scaling,FileBox,History,Trash2,X} from 'lucide-react';
 import {Dialog} from './studio.jsx';
 import {names,palette} from './generated.js';
-import {projectFilename,validateSize} from './project-file.js';
+import {maxGridAxis,maxGridCells,projectFilename,validateSize} from './project-file.js';
 import {createProjectStore,openProjectFile,saveProjectFile} from './project-storage.js';
 import './projects.css';
 
@@ -38,10 +38,10 @@ function NewProject({dismiss,create}){
         {kind==='custom'?<>
           <div className="project-size">{['X','Y','Z'].map((axis,i)=>
             <label key={i}>Size {axis}
-              <input type="number" min="1" max="128" required value={size[i]}
+              <input type="number" min="1" max={maxGridAxis} required value={size[i]}
                 onChange={e=>setSize(size.map((n,j)=>i===j?e.target.value:n))}/>
             </label>)}</div>
-          {error?<p role="alert">{error}</p>:<p>Up to 128 per axis and 262,144 cells total.</p>}
+          {error?<p role="alert">{error}</p>:<p>Up to {maxGridAxis} per axis and {maxGridCells.toLocaleString('en-US')} cells total.</p>}
         </>:<p>{kind==='cube'?'Start with a solid orange cube and room to build around it.':
           'Click the grid to add your first voxel. Move the 3D cursor to change layers.'}</p>}
       </div>

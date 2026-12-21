@@ -37,6 +37,25 @@ test('portable project runs independently of the active editor grid',()=>{
   assert.equal(projectFilename('Study: 1/2'),'Study- 1-2.spritejank.json');
 });
 
+test('wide grids retain high coordinates, 512² guides and edits through disk and recovery',async t=>{
+  const refs=references();
+  refs[0]={...refs[0],width:512,height:512,x:-512,y:512,slots:new Uint8Array(512*512)};
+  refs[0].slots[511]=1;
+  refs[0].slots[512*512-1]=12;
+  const doc={...empty('Wide'),size:[512,8,512],refs,base:[[511,7,511,5],[0,0,0,12]],
+    edits:new Map([[0,[0,0,0,0]],[2_097_151,[511,7,511,12]]])};
+  const file={name:'wide.spritejank.json',text:async()=>encodeProject(doc)};
+  assert.deepEqual((await openProjectFile(file)).doc,doc);
+  replace(t,'indexedDB',undefined);
+  replace(t,'localStorage',undefined);
+  const store=createProjectStore();
+  await store.autosave(doc);
+  assert.deepEqual(await store.read(store.recoveryId),doc);
+  await store.clearRecovery();
+  // Both cell lists and all three palettes of reference pixels must fit.
+  assert.ok(maxProjectBytes>2*2_097_152*'[511,511,511,12],'.length+3*512*512*'12,'.length);
+});
+
 test('v1 snapshot imports visible cells, reference masks and editable overrides',()=>{
   const truth=makeTruth();
   const refs=views.map(v=>({view:v.view,width:v.width,height:v.height,slots:[...renderView(truth,v)],
@@ -82,8 +101,9 @@ test('blocked projects require a valid reconstruction, while freeform masks are 
 });
 
 test('dimensions, voxel addresses, edit keys, palette and masks are validated before use',()=>{
-  assert.deepEqual(validateSize([128,128,16]),[128,128,16]);
-  for(const size of [[1,1,0],[1,2],[128,128,17],[129,1,1],[1,1,3.5],['1',2,3],null])
+  for(const size of [[128,128,16],[128,128,128],[512,512,8],[8,512,512],[512,8,512]])
+    assert.deepEqual(validateSize(size),size);
+  for(const size of [[1,1,0],[1,2],[128,128,129],[512,512,9],[513,1,1],[1,513,1],[1,1,513],[1,1,3.5],['1',2,3],null])
     assert.throws(()=>validateSize(size));
   for(const patch of [
     {type:'sprite'},{version:7},{name:' '},{palette:palette.slice(1)},{names:[]},
@@ -127,7 +147,7 @@ test('native save and open retain a writable handle, cancellation never download
   assert.equal(data,encodeProject(empty()));
   await saveProjectFile(empty('Updated'),handle);
   assert.equal(data,encodeProject(empty('Updated')));
-  await assert.rejects(openProjectFile({name:'Huge.json',size:maxProjectBytes+1}),/32 MB/);
+  await assert.rejects(openProjectFile({name:'Huge.json',size:maxProjectBytes+1}),/80 MiB/);
   cancel=false;
   data=JSON.stringify({version:1,name:'Custom',size:[8,8,8],refs:[],names,palette,cells:[],edits:[]});
   const imported=await openProjectFile();

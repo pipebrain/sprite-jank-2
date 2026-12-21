@@ -1,16 +1,21 @@
 // The original .spritejank.zip is a sprite-sheet archive. Voxel projects use a
 // separate JSON file, with all dimensions and palette data local to the file.
 const format='spritejank-project',version=2,type='voxel';
-export const maxProjectBytes=32*1024*1024;
+export const maxGridAxis=512,maxGridCells=2_097_152;
+// A dense v2 project or v1 snapshot can hold two complete cell lists.
+// Each four-integer entry with its separator takes at most 17 bytes.
+export const maxProjectBytes=80*1024*1024;
+export const projectSizeError='Choose a project file up to '+maxProjectBytes/(1024*1024)+' MiB.';
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const integer=(n,lo,hi)=>Number.isInteger(n)&&n>=lo&&n<=hi;
 const printable=(s,limit)=>typeof s==='string'&&s.trim().length>0&&s.length<=limit&&
   !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(s);
 
 export function validateSize(size){
-  check(Array.isArray(size)&&size.length===3&&[...size].every(n=>integer(n,1,128)),
-    'Use three whole dimensions from 1 to 128.');
-  check(size[0]*size[1]*size[2]<=262144,'The grid can contain at most 262,144 cells.');
+  check(Array.isArray(size)&&size.length===3&&[...size].every(n=>integer(n,1,maxGridAxis)),
+    'Use three whole dimensions from 1 to '+maxGridAxis+'.');
+  check(size[0]*size[1]*size[2]<=maxGridCells,
+    'The grid can contain at most '+maxGridCells.toLocaleString('en-US')+' cells.');
   return [...size];
 }
 
@@ -109,7 +114,7 @@ export function encodeProject(doc){
 }
 
 export function parseProject(text){
-  check(typeof text==='string'&&text.length<=maxProjectBytes,'Choose a project file up to 32 MB.');
+  check(typeof text==='string'&&text.length<=maxProjectBytes,projectSizeError);
   check(!text.startsWith('PK\x03\x04'),'Sprite-sheet ZIP archives cannot be opened as voxel projects.');
   let raw;
   try{raw=JSON.parse(text.replace(/^\uFEFF/,''));}catch{throw Error('The project is not valid JSON.');}

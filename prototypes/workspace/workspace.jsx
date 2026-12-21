@@ -19,6 +19,7 @@ import 'dockview/dist/styles/dockview.css';
 import './workspace.css';
 import {useProjects,starter} from './projects.jsx';
 import {GridSettings} from './grid-settings.jsx';
+import {SpriteExport} from './sprite-export.jsx';
 
 const theme={name:'Kestrel',className:'dockview-theme-dark',gap:4};
 const small=matchMedia('(max-width: 800px), (max-height: 455px)');
@@ -146,6 +147,7 @@ function LayoutHelp({dismiss}){
       <h3>Start a project</h3>
       <p>File → New creates an empty grid or a starter cube. Select Add and click on the grid to place the first voxel. In Orbit the grid crosses the 3D cursor at its Z height. Front and Back use its Y depth, Right and Left its X position. Change the plane, spacing or snapping in View → Grid and snap.</p>
       <p>File → Save keeps the project, palette, references and edits. Open Recent includes local recovery copies. Export JSON makes a portable snapshot. Kestrel is in File → Examples, with the alignment exercise under Help → Tutorials.</p>
+      <p>File → Export Sprite (PNG) renders the whole model on transparency. Choose an angle, pixel dimensions and either viewport shading or exact palette colours. The selected viewport supplies the starting angle.</p>
       <h3>Workspaces</h3>
       <p>Switch tabs to change your layout. Each tab keeps its own panels, cameras and links. Add a workspace with + or duplicate the current one from its menu. Double-click a tab to rename it or drag to reorder.</p>
       <h3>Find a command</h3>
@@ -270,6 +272,7 @@ function Workspace(state){
       <NumberPad pad={system.precisionInput.pad}/>
       {projects.dialogContent}
       {popupType==='grid'&&<GridSettings session={session} dismiss={dismiss}/>}
+      {popupType?.sprite&&<SpriteExport session={session} source={popupType.sprite} dismiss={dismiss}/>}
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}
       {popupType?.gizmo&&<LocalGizmo id={popupType.gizmo} dismiss={dismiss}/>}

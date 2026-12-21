@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeTruth, names, palette } from '../fixture.js';
 import {
-  compare, editCell, example, history, inside, key, materialize, measurements,
+  compare, configureGrid, editCell, editCells, example, history, inside, key, materialize, measurements,
   quantize, rebuild, registered, renderView, requestFor, rgba, size, views,
 } from '../model.js';
 
@@ -57,6 +57,39 @@ test('raster rays select the frontmost colour in each camera regardless of trave
   }
   const front = rasters[0].slots;
   for (const x of [12,19]) assert.equal(front[15*32+x], 12);
+});
+
+test('all three projection axes can see depth 511 and resolve occlusion past 255', t=>{
+  const original=size.slice();
+  t.after(()=>configureGrid(original,true));
+  for(const [axis,viewIndex] of [[0,1],[1,0],[2,2]]){
+    const dims=[1,1,1];
+    dims[axis]=512;
+    configureGrid(dims);
+    const at=(depth,slot)=>{
+      const cell=[0,0,0,slot];
+      cell[axis]=axis===1?depth:511-depth;
+      return cell;
+    };
+    const far=at(511,5),middle=at(256,6),near=at(255,7);
+    const view=views[viewIndex];
+    assert.equal(renderView([far],view)[0],5);
+    assert.equal(renderView([far,middle],view)[0],6);
+    assert.equal(renderView([middle,near,far],view)[0],7);
+    assert.equal(renderView([far,near,middle],view)[0],7);
+  }
+});
+
+test('large-grid brush edits preserve the first and last base colours',t=>{
+  const original=size.slice();
+  t.after(()=>configureGrid(original,true));
+  configureGrid([512,512,8]);
+  const points=[[0,0,0],[511,511,7]];
+  const doc={base:[[0,0,0,12],[511,511,7,12]],edits:new Map()};
+  const painted=editCells(doc,points,7);
+  assert.deepEqual([...painted.edits.keys()],[0,2_097_151]);
+  assert.deepEqual(materialize(painted),[[0,0,0,7],[511,511,7,7]]);
+  assert.equal(editCells(painted,points,12).edits.size,0);
 });
 
 test('palette slots round-trip through RGBA and the alpha threshold is inclusive at 128', () => {

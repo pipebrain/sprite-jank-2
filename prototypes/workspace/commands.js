@@ -4,17 +4,18 @@ import {inside,size} from './model.js';
 import {names,palette} from './generated.js';
 import {kinds,title} from './layout.js';
 import {cameraPlane} from './viewport.js';
-import {toggleNavigation} from './navigation.js';
+import {toggleNavigation,cameraLabels} from './navigation.js';
+import {exportSprite,parseSprite} from './sprite-export.jsx';
 import {toolModes} from './tool-modes.js';
 import {registerPrecision} from './precision-commands.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
-  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2,RotateCw,RotateCcw,Repeat2
+  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2,RotateCw,RotateCcw,Repeat2,FileImage
 } from 'lucide-react';
 
 const axes='xyz',sizes=[1,3,5,7];
-export const cameraLabels={Front:'Front (−Y)',Back:'Back (+Y)',Side:'Right (+X)',Left:'Left (−X)',Top:'Top (+Z)',Bottom:'Bottom (−Z)',Orbit:'Orbit'};
+export {cameraLabels};
 const icons={Global:Command,Workspace:PanelsTopLeft,Viewport:Box,Editing:SlidersHorizontal,Pointer:MousePointer2,
   'history.undo':Undo2,'history.redo':Redo2,'controls.open':Settings2,'cursor.set':Crosshair,
   'file.new':FilePlus2,'file.open':FolderOpen,'file.save':Save,'file.saveAs':SaveAll,'file.recent':Clock3,
@@ -154,6 +155,10 @@ export function createCommands(s,tools){
   global('file.import','Import Reference Image (PNG)','File · Import a PNG reference image.',
     ()=>s.show('import'),{disabled:busy,aliases:['import png']});
   global('file.export','Export JSON','File · Download a snapshot of your model.',()=>s.exportModel(),{disabled:blocked});
+  global('file.sprite','Export Sprite (PNG)','File · Render the whole model to a transparent PNG from the selected view or a named angle.',
+    (id,...args)=>exportSprite(s,id,...args),{disabled:blocked||(!s.cells.length?'Add voxels before exporting a sprite.':''),
+      icon:FileImage,syntax:'export sprite',aliases:['export png','file export sprite','render sprite'],
+      args:'[width height [view] [shaded | palette]]',defaults:true,parse:parseSprite,example:'export sprite 512 512 front palette'});
   global('help.open','Reconstruction guide','Help · Learn how mask alignment works.',()=>s.show('help'),{aliases:['help']});
   global('help.layout','Arrange panels','Help · Learn docking, workspaces, tools and navigation.',()=>s.dialog('guide'));
   for(const kind of kinds){

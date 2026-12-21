@@ -34,11 +34,32 @@ function rotate(x, y, roll) {
   }
 }
 
-// Lighting is confined to the preview. Palette slots in the document stay exact.
+// Lighting is optional for sprites. Palette slots in the document stay exact.
 const light = [
   [.92, .94, .99], [.67, .75, .86], [1, 1, 1], [.78, .84, .90],
   [.52, .59, .70], [1.11, 1.09, 1.06],
 ];
+function faceColor(palette, slots, stride, shaded) {
+  const rgb = palette.map(hex => hex.slice(1, 7).match(/../g).map(v => parseInt(v, 16)));
+  const bytes = new Uint8ClampedArray([0,0,0,255]);
+  const pixel = new Uint32Array(bytes.buffer);
+  if (!shaded) {
+    const flat = rgb.map(color => { bytes.set(color); return pixel[0]; });
+    return i => flat[slots[i]];
+  }
+  const occupied = i => slots[i] ? 1 : 0;
+  return (i,n,f) => {
+    const axis = f >> 1, a = stride[(axis + 1) % 3], b = stride[(axis + 2) % 3];
+    const sides = occupied(n+a) + occupied(n-a) + occupied(n+b) + occupied(n-b);
+    const corners = occupied(n+a+b) + occupied(n+a-b) + occupied(n-a+b) + occupied(n-a-b);
+    const shade = 1 - .09 * sides - .028 * corners;
+    for (let c = 0; c < 3; c++) {
+      bytes[c] = (rgb[slots[i]][c] * light[f][c] + (f === 5 ? 7 : 0)) * shade;
+    }
+    return pixel[0];
+  };
+}
+
 function surface(cells, palette, {stride,volume,address}) {
   const slots = new Uint8Array(volume);
   // Face colours and picking IDs only need space for occupied cells.
@@ -46,26 +67,16 @@ function surface(cells, palette, {stride,volume,address}) {
   const points = [null];
   const colors = new Uint32Array((cells.length + 1) * 6);
   const visible = [];
-  const rgb = palette.map(hex => hex.slice(1, 7).match(/../g).map(v => parseInt(v, 16)));
   for (const cell of cells) slots[address(cell)] = cell[3];
-  const bytes = new Uint8ClampedArray(colors.buffer);
-  const occupied = i => slots[i] ? 1 : 0;
+  const color = faceColor(palette,slots,stride,true);
   for (const cell of cells) {
     const i = address(cell);
     let exposed = false;
     for (let f = 0; f < 6; f++) {
-      const axis = f >> 1, a = stride[(axis + 1) % 3], b = stride[(axis + 2) % 3];
-      const n = i + (f % 2 ? 1 : -1) * stride[axis];
+      const n = i + (f % 2 ? 1 : -1) * stride[f >> 1];
       if (slots[n]) continue;
       exposed = true;
-      const sides = occupied(n+a) + occupied(n-a) + occupied(n+b) + occupied(n-b);
-      const corners = occupied(n+a+b) + occupied(n+a-b) + occupied(n-a+b) + occupied(n-a-b);
-      const shade = 1 - .09 * sides - .028 * corners;
-      const k = (points.length * 6 + f) * 4;
-      for (let c = 0; c < 3; c++) {
-        bytes[k+c] = (rgb[slots[i]][c] * light[f][c] + (f === 5 ? 7 : 0)) * shade;
-      }
-      bytes[k+3] = 255;
+      colors[points.length*6+f] = color(i,n,f);
     }
     if (exposed) {
       visible.push(points.length);
@@ -162,7 +173,7 @@ const sampleX = .5 + 1e-7, sampleY = .5 + 4e-8;
 
 // Scan each axis-aligned face as a projected parallelogram. The same spans
 // write the image and the picking IDs.
-function faceWriter(view, pixels, ids, axis) {
+function faceWriter(view, pixels, ids, axis, getColor) {
   const {w, h, axes, facing} = view;
   const face = 2*axis + Number(facing[axis] > 0);
   let [ox, oy] = face % 2 ? axes[axis] : [0, 0];
@@ -170,8 +181,8 @@ function faceWriter(view, pixels, ids, axis) {
   if (ay < 0) { ox += ax; oy += ay; ax = -ax; ay = -ay; }
   if (by < 0) { ox += bx; oy += by; bx = -bx; by = -by; }
   const da = ay ? ax/ay : 0, db = by ? bx/by : 0;
-  return (x, y, i, colors) => {
-    const id = i*6 + face, color = colors[id];
+  return (x, y, i) => {
+    const id = i*6 + face, color = getColor(i,face);
     if (!color) return;
     const left = x + ox - sampleX, top = y + oy - sampleY;
     const stop = Math.min(h, Math.ceil(top + ay + by));
@@ -183,7 +194,7 @@ function faceWriter(view, pixels, ids, axis) {
       const end = Math.min(w, Math.ceil(left + Math.max(a,b)));
       for (let j = v*w + start; j < v*w + end; j++) {
         pixels[j] = color;
-        ids[j] = id;
+        if (ids) ids[j] = id;
       }
     }
   };
@@ -193,7 +204,7 @@ function renderModel(view, model, pixels, ids) {
   const {colors, points, visible, stride} = model;
   const writers = [];
   view.facing.forEach((v, axis) => {
-    if (Math.abs(v) > 1e-7) writers.push(faceWriter(view, pixels, ids, axis));
+    if (Math.abs(v) > 1e-7) writers.push(faceWriter(view, pixels, ids, axis, (i,f)=>colors[i*6+f]));
   });
   // Along every viewing ray, each grid coordinate changes monotonically.
   // Sorting far-to-near by the signed address is valid until the octant changes.
@@ -208,8 +219,69 @@ function renderModel(view, model, pixels, ids) {
   ids.fill(0);
   for (const i of visible) {
     const [x,y] = view.project(...points[i]);
-    for (const draw of writers) draw(x, y, i, colors);
+    for (const draw of writers) draw(x, y, i);
   }
+}
+
+export const maxSpriteSide = 2048;
+
+// Use the selected camera's orientation, independent of viewport size,
+// framing, overlays and navigation. Fit the actual projected voxel corners.
+export function renderSprite(cells, palette, camera, w, h, shaded=false) {
+  if (![w,h].every(n=>Number.isInteger(n) && n>=1 && n<=maxSpriteSide))
+    throw Error('Use whole sprite dimensions from 1 to '+maxSpriteSide+' pixels.');
+  if (!cells.length) throw Error('Add voxels before exporting a sprite.');
+  const {right,down,s,c,t,u} = cameraPlane(camera);
+  const facing = [s*u,-c*u,t];
+  const dot = (row,x,y,z) => row[0]*x + row[1]*y + row[2]*z;
+  const lo = [Infinity,Infinity,Infinity], hi = [-Infinity,-Infinity,-Infinity];
+  let left=Infinity, top=Infinity, rightmost=-Infinity, bottom=-Infinity;
+  for (const cell of cells) {
+    for (let a=0; a<3; a++) {
+      lo[a] = Math.min(lo[a],cell[a]);
+      hi[a] = Math.max(hi[a],cell[a]);
+    }
+    const x = cell[0]+.5, y = cell[1]+.5, z = cell[2]+.5;
+    const px = dot(right,x,y,z), py = dot(down,x,y,z);
+    left = Math.min(left,px);
+    rightmost = Math.max(rightmost,px);
+    top = Math.min(top,py);
+    bottom = Math.max(bottom,py);
+  }
+  const span = row => Math.abs(row[0])+Math.abs(row[1])+Math.abs(row[2]);
+  const unit = Math.min(w/(rightmost-left+span(right)),h/(bottom-top+span(down)));
+  const cx = (w-unit*(left+rightmost))/2, cy = (h-unit*(top+bottom))/2;
+  const axes = right.map((v,i)=>[unit*v,unit*down[i]]);
+
+  // Sweep the occupied box in the same far-to-near order as renderModel.
+  // A single slot grid avoids another surface cache, sort and picking buffer.
+  const {stride,volume,address} = gridIndex(hi.map((v,i)=>v-lo[i]+1));
+  const slots = new Uint8Array(volume), pixels = new Uint32Array(w*h);
+  const offset = address(lo.map(v=>-v));
+  for (const cell of cells) slots[offset+dot(stride,cell[0],cell[1],cell[2])] = cell[3];
+  const color = faceColor(palette,slots,stride,shaded);
+  const step = facing.map(v=>v<0 ? -1 : 1);
+  const writers = [];
+  facing.forEach((v,axis)=>{
+    if (Math.abs(v)<=1e-7) return;
+    const delta = step[axis]*stride[axis];
+    writers.push(faceWriter({w,h,axes,facing},pixels,null,axis,
+      (i,f)=>slots[i+delta] ? 0 : color(i,i+delta,f)));
+  });
+  const start = step.map((v,i)=>v>0 ? lo[i] : hi[i]);
+  const stop = step.map((v,i)=>(v>0 ? hi[i] : lo[i])+v);
+  for (let z=start[2]; z!==stop[2]; z+=step[2]) {
+    for (let y=start[1]; y!==stop[1]; y+=step[1]) {
+      const row = offset + y*stride[1] + z*stride[2];
+      for (let x=start[0]; x!==stop[0]; x+=step[0]) {
+        if (!slots[row+x]) continue;
+        const px = cx + unit*dot(right,x,y,z), py = cy + unit*dot(down,x,y,z);
+        for (const draw of writers) draw(px,py,row+x);
+      }
+    }
+  }
+  if (!pixels.some(Boolean)) throw Error('The sprite would be empty. Choose a larger size.');
+  return new Uint8ClampedArray(pixels.buffer);
 }
 
 // A soft contact shadow follows the footprint when a foot is edited.

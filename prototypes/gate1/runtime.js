@@ -41,7 +41,8 @@ export function startEngine() {
 }
 
 export async function decodePNG(blob,index) {
-  if (blob.size>1024*1024) throw Error('Choose a PNG under 1 MB.');
+  // A 512 × 512 reference may already exceed 1 MiB before PNG metadata.
+  if (blob.size>4*1024*1024) throw Error('Choose a PNG up to 4 MiB.');
   const header=new Uint8Array(await blob.slice(0,24).arrayBuffer());
   if (header.length<24 || header.slice(0,8).join()!=='137,80,78,71,13,10,26,10' ||
       String.fromCharCode(...header.slice(12,16))!=='IHDR') throw Error('Choose a valid PNG image.');

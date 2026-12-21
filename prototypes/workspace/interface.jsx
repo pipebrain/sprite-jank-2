@@ -1,6 +1,6 @@
 import React,{useContext} from 'react';
 import {
-  Undo2,Redo2,Download,Maximize2,Minimize2,Check,Upload,Plus,RotateCcw,BookOpen,
+  Undo2,Redo2,Download,Maximize2,Minimize2,Check,Upload,Plus,RotateCcw,BookOpen,FileImage,
   Box,FileText,MousePointer2,Menu,Search,Settings2,Minimize,SlidersHorizontal,SquareTerminal,PanelsTopLeft,
   PanelBottom,History,Fullscreen,Shrink,Axis3D,FilePlus2,FolderOpen,Save,SaveAll,Trash2,Grid3X3,FlaskConical,Crosshair
 } from 'lucide-react';
@@ -42,7 +42,9 @@ export function AppBar(){
     operation('New…',FilePlus2,'file.new'),operation('Open…',FolderOpen,'file.open'),
     operation('Open Recent…',History,'file.recent'),null,
     operation('Save',Save,'file.save'),operation('Save As…',SaveAll,'file.saveAs'),null,
-    operation('Import Reference Image (PNG)…',Upload,'file.import'),['Export JSON',Download,()=>run('file.export'),noExport],null,
+    operation('Import Reference Image (PNG)…',Upload,'file.import'),
+    ['Export Sprite (PNG)…',FileImage,()=>run('file.sprite'),noExport||!s.cells.length,shortcut('file.sprite')],
+    ['Export JSON',Download,()=>run('file.export'),noExport],null,
     ['Examples',Box,[operation('SJ2 Cube',Box,'file.cube'),operation('Kestrel',FlaskConical,'file.clean')],busy]
   ];
   const preferences=['Settings…',Settings2,()=>run('settings.open')];

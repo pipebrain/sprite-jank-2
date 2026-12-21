@@ -30,8 +30,12 @@ const dot = (a,b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const span = (a,b) => Math.abs(a[0]*b[0]) + Math.abs(a[1]*b[1]) + Math.abs(a[2]*b[2]);
 const rad = deg => deg * Math.PI / 180;
 
+export const validFrameSize = (width,height) =>
+  [width,height].every(n => Number.isInteger(n) && n >= 1 && n <= 2048);
+
 export function render(asset, camera, yaw, sample) {
   const {width, height, pitchDeg, scale, pivot:[px,py]} = camera;
+  if (!validFrameSize(width,height)) throw Error('Use 1 to 2048 pixels per frame side.');
   const s = Math.sin(rad(yaw)), c = Math.cos(rad(yaw));
   const t = Math.sin(rad(pitchDeg)), f = Math.cos(rad(pitchDeg));
   const right = [c,s,0], up = [-s*t,c*t,f], toward = [s*f,-c*f,t];

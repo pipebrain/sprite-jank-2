@@ -1,4 +1,4 @@
-import { render, checkOrder } from './render.js';
+import { render, checkOrder, validFrameSize } from './render.js';
 
 export async function digest(bytes) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -49,7 +49,7 @@ export function validateWalkManifest(m) {
   }
 }
 
-export function validateProfile(p) {
+function validateFrameProfile(p) {
   shape(p,'version id assetClass directions cameras gearInFront targets');
   expect(p.version === 1 && id(p.id) && p.assetClass === 'character', 'Unsupported profile');
   expect(Array.isArray(p.directions) && bounded(p.directions.length,1,32), 'Invalid view count');
@@ -68,11 +68,10 @@ export function validateProfile(p) {
     shape(c,'id type pitchDeg width height pivot scale');
     expect(id(c.id) && c.type === 'orthographic' && Number.isFinite(c.pitchDeg) &&
       c.pitchDeg >= 0 && c.pitchDeg < 90 && Number.isFinite(c.scale) && c.scale > 0 && c.scale <= 8 &&
-      bounded(c.width,1,512) && bounded(c.height,1,512) && Array.isArray(c.pivot) &&
+      validFrameSize(c.width,c.height) && Array.isArray(c.pivot) &&
       c.pivot.length === 2 && bounded(c.pivot[0],0,c.width) && bounded(c.pivot[1],0,c.height), 'Invalid camera');
     pixels += c.width*c.height;
   }
-  expect(pixels * p.directions.length * 8 <= 4_194_304, 'Render budget exceeded');
   const cameras = p.cameras.map(c=>c.id);
   expect(unique(cameras), 'Duplicate camera');
   expect(Array.isArray(p.targets) && bounded(p.targets.length,1,4), 'Invalid targets');
@@ -82,15 +81,42 @@ export function validateProfile(p) {
       ['flat','layers'].includes(t.pass), 'Invalid target');
   }
   expect(unique(p.targets.map(t=>t.id)), 'Duplicate target');
+  return pixels * p.directions.length * 8;
+}
+
+export function validateProfile(p) {
+  // A bundle keeps three RGBA passes for every frame in memory.
+  expect(validateFrameProfile(p) <= 4_194_304, 'Render budget exceeded');
 }
 
 // Only this trusted, bundled fixture format is supported at Gate 0. No user file loader.
-export async function makeBundle(source, recipe) {
-  const asset = structuredClone(source), profile = structuredClone(recipe);
-  validateProfile(profile);
+function validateClip(asset) {
   expect(asset.version === 1 && id(asset.id) && asset.clip.keys.length === 8 &&
     asset.clip.keys.every(k => k.length===3 && k.every(Number.isFinite)) &&
     bounded(asset.clip.durationMs,1,60_000), 'Invalid clip');
+}
+
+function renderSample(asset, profile, camera, direction, yaw, sample) {
+  const order = profile.gearInFront.includes(direction) ? ['body','gear'] : ['gear','body'];
+  const images = render(asset,camera,yaw,sample);
+  const overlapPixels = checkOrder(images,order);
+  return {images,order,overlapPixels};
+}
+
+// Resolve one still against the same profile, without allocating the full walk.
+export function renderFrame(asset, profile, projection, direction, sample) {
+  validateFrameProfile(profile);
+  validateClip(asset);
+  const camera = profile.cameras.find(c => c.id === projection);
+  const view = profile.directions.find(([name]) => name === direction);
+  expect(camera && view && bounded(sample,0,7), 'Invalid frame selection');
+  return renderSample(asset,profile,camera,direction,view[1],sample).images;
+}
+
+export async function makeBundle(source, recipe) {
+  const asset = structuredClone(source), profile = structuredClone(recipe);
+  validateProfile(profile);
+  validateClip(asset);
   const revision = await hashObject(asset), profileRevision = await hashObject(profile);
   const clip = { id:asset.clip.id, durationMs:asset.clip.durationMs, loop:asset.clip.loop,
     revision:await hashObject(asset.clip), samples:asset.clip.keys.length };
@@ -98,11 +124,9 @@ export async function makeBundle(source, recipe) {
   for (const camera of profile.cameras) {
     const {id:projection, pitchDeg, width, height, pivot, scale} = camera;
     for (const [direction,yawDeg] of profile.directions) {
-      const order = profile.gearInFront.includes(direction) ? ['body','gear'] : ['gear','body'];
       for (let sample=0; sample<clip.samples; sample++) {
         const id = [projection,direction,sample].join('-');
-        const images = render(asset,camera,yawDeg,sample);
-        const overlapPixels = checkOrder(images,order);
+        const {images,order,overlapPixels} = renderSample(asset,profile,camera,direction,yawDeg,sample);
         const passes = {};
         for (const [name,image] of Object.entries(images)) {
           passes[name] = {ref:id + '/' + name, sha256:await digest(image)};

@@ -1,4 +1,4 @@
-import {decodeProject,encodeProject,maxProjectBytes,parseProject,projectFilename,validateSize} from './project-file.js';
+import {decodeProject,encodeProject,maxProjectBytes,parseProject,projectFilename,projectSizeError,validateSize} from './project-file.js';
 
 const types=[{description:'SpriteJank voxel project',accept:{'application/json':['.json']}}];
 const unavailable=error=>error.name==='SecurityError'||error.name==='NotSupportedError';
@@ -31,7 +31,7 @@ export async function openProjectFile(file){
   file??=handle?await handle.getFile():await chooseFile();
   if(!file)return null;
   if(/\.zip$/i.test(file.name))throw Error('Sprite-sheet ZIP archives cannot be opened as voxel projects.');
-  if(file.size>maxProjectBytes)throw Error('Choose a project file up to 32 MB.');
+  if(file.size>maxProjectBytes)throw Error(projectSizeError);
   const {doc,imported}=parseProject(await file.text());
   // Save an imported snapshot as a new project, preserving the source file.
   return {doc,imported,filename:file.name,handle:imported?null:handle};

@@ -8,13 +8,29 @@ Open `dist/Workspace.html` in Chromium after building. The file runs offline. Th
 
 The editor starts with a solid orange **SJ2 Cube**. It occupies 16 × 16 × 16 cells in a 24 × 24 × 24 grid. The faces are blank for designing the logo. New installations open in **Layout**. Existing installations retain their workspace tabs.
 
-1. Choose **File → New → Empty → Create** for a blank 16 × 16 × 16 grid. **Custom** accepts whole dimensions from 1 to 128, up to 262,144 cells in total.
+1. Choose **File → New → Empty → Create** for a blank 16 × 16 × 16 grid. **Custom** accepts whole dimensions from 1 to 512, up to 2,097,152 cells in total. Both 128 × 128 × 128 and 512 × 512 × 8 fit. The limit counts empty cells too. Large, densely painted models use more memory, especially in Four views.
 2. **Add** starts active. Hover over the grid to preview the first voxel and click to place it. In **Four views**, the other three cameras show the same preview. Click an existing face to build out from it.
 3. Choose **File → Save** and name the project. The editable `.spritejank.json` file contains the grid size, palette, references, base voxels and individual edits. **Save As** creates a separate file. Browsers with a writable file picker can update a file in place. Other browsers download a copy each time. Check the download before closing.
 4. Use **File → Open** to continue from a project or a version 1 JSON snapshot. **Export JSON** produces a snapshot with final voxel positions and comparison scores. Older snapshots lack the original colours under repainted or deleted voxels. Importing one starts a new unsaved project. The earlier sprite-sheet ZIP format is separate.
 5. **Edit → Clear Scene** asks for confirmation, then removes the voxels and reference images while retaining dimensions and palette. One **Undo** restores them. Replacing a project starts fresh undo history and centres the cursor. An asterisk marks unsaved changes. New, Open, examples and tutorials offer Save, Discard and Cancel before replacing edits.
 
 The default file shortcuts are **Ctrl/Cmd + N**, **Ctrl/Cmd + O**, **Ctrl/Cmd + S** and **Ctrl/Cmd + Shift + S**. Browser-reserved shortcuts can take priority. The File menu and Command List offer the same operations.
+
+## Export a sprite
+
+Choose **File → Export Sprite (PNG)** or **Menu → Export Sprite (PNG)** on a narrow screen. The preview starts at 256 × 256 with viewport shading. Choose **Exact palette** to preserve the model colours, including any custom project palette. The checkerboard marks transparent pixels. Pick a square preset or enter any width and height from 1 to 2,048 pixels.
+
+**Current** uses the selected viewport’s angle and roll. A named angle overrides it for this export alone. The whole committed model fits inside the frame with its proportions intact, centred independently of zoom and pan. Slices, guides, cursors, selection highlights and pending edits are excluded. Apply a pending edit before exporting to include it. Tiny details may disappear in smaller frames.
+
+In the Command Line, `export sprite` opens the preview. Providing dimensions downloads the PNG directly.
+
+| Command | Output |
+| --- | --- |
+| `export sprite 2048 2048` | Selected camera with shading |
+| `export sprite 512 256 front palette` | Front view in the project palette |
+| `export sprite 96 96 current palette` | Selected camera with its roll and exact colours |
+
+Named views are front, back, left, right, top, bottom and orbit. Each export is a single transparent PNG. **File → Save** preserves the editable project. **Export JSON** keeps its existing snapshot format. The file reader accepts projects and snapshots up to 80 MiB.
 
 ## Use the construction grid
 
@@ -34,7 +50,7 @@ Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole numb
 
 - **File → Examples** opens the starter cube or Kestrel. Open `Workspace.html#kestrel` to start directly with the robot, as the reconstruction tests do.
 - **Help → Tutorials → Reference Alignment** opens the shifted Kestrel side image. Set its Y offset to +3 to restore the silhouette match.
-- **File → Import Reference Image (PNG)** adds an aligned guide to a hand-built scene. In a Kestrel reconstruction, the masks continue to drive the solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
+- **File → Import Reference Image (PNG)** adds an aligned guide to a hand-built scene. The image must fit the selected plane, up to 512 × 512 pixels and 4 MiB. In a Kestrel reconstruction, the original 32 × 20 × 48 volume and its masks continue to drive the solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
 
 ## Customize the interface
 
@@ -272,7 +288,7 @@ Use the [Gate 1 prerequisites](../gate1/README.md#build-and-verify), including t
 
 ```sh
 python3 -B prototypes/gate1/build.py --workspace
-node --test prototypes/gate0/qa/contract.test.js prototypes/gate1/qa/model.test.js prototypes/workspace/qa/*.test.js
+node --test prototypes/gate0/qa/contract.test.js prototypes/gate1/qa/*.test.js prototypes/workspace/qa/*.test.js
 for suite in prototypes/workspace/qa/*.cjs; do
   [ "$suite" = prototypes/workspace/qa/ui.cjs ] && continue
   node "$suite" || exit 1

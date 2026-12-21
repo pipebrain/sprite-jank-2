@@ -68,7 +68,16 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     setGrid(gridDefaults);changeSlice(null);place(middle());
     select([]);setHover(null);setAnchor(null);setDraft(null);
   }
-  const occupied=useMemo(()=>new Map(cells.map(c=>[key(c),c[3]])),[cells,documentId]);
+  // An indexed palette uses at most 2 MiB even on a full grid. Reuse the
+  // original cells for iteration rather than building millions of map entries.
+  const occupied=useMemo(()=>{
+    const slots=new Uint8Array(size[0]*size[1]*size[2]);
+    for(const cell of cells)slots[key(cell)]=cell[3];
+    return {
+      has:id=>!!slots[id],get:id=>slots[id]||undefined,
+      *keys(){for(const cell of cells)yield key(cell);}
+    };
+  },[cells,documentId]);
   const blocked=doc.blocked||busy;
   const active=blocked&&drawing(tool)?'select':tool;
   const selectMode=active==='select'?choice??'single':'single';
