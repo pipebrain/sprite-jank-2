@@ -16,7 +16,7 @@ export const actions=[
   ['eyedropper',Pipette,'Eyedropper','I'],['box',BoxSelect,'Box Select','M'],
   ['line',Slash,'Line','L'],['rectangle',RectangleHorizontal,'Rectangle','R'],['fill',PaintBucket,'Fill','G']
 ];
-const {target,box,flip}=voxelTools({inside,key,size});
+const {target,box,flip,rotate}=voxelTools({inside,key,size});
 const middle=()=>size.map(n=>Math.floor(n/2));
 const cursorKey='spritejank.kestrel.cursor.v1';
 const brush=tool=>['add','paint','erase'].includes(tool);
@@ -42,11 +42,13 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const construction=useMemo(()=>({...grid,width}),[grid,width]);
   const [slice,changeSlice]=useState(null);
   const [cursor,place]=useState(reconstruction?savedCursor:middle),[selected,setSelected]=useState([]);
-  // Follow a sparse selection across flips and undo without putting UI state
+  const [pivotChoice,setPivot]=useState(null);
+  // Follow a sparse selection across transforms and undo without putting UI state
   // in project files. Selecting again ends the previous selection's history.
   const versions=useRef(new WeakMap());
   function select(points){
     versions.current=new WeakMap();
+    setPivot(null);
     setSelected(points);
   }
   const [hover,setHover]=useState(null),[anchor,setAnchor]=useState(null);
@@ -65,6 +67,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   const active=blocked&&drawing(tool)?'select':tool;
   const selectedPoints=useMemo(()=>selected.filter(p=>occupied.has(key(p))),[selected,occupied]);
   const selection=selectedPoints[0]??null;
+  const pivot=pivotChoice==='cursor'?'cursor':selection&&pivotChoice!=='slice'?'selection':'slice';
 
   useEffect(()=>{
     if(!reconstruction)return;
@@ -114,9 +117,9 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
   function editSelection(mode){
     if(!blocked&&selection)edit(selection,mode==='erase'?0:slot,mode,selectedPoints);
   }
-  function flipTarget(axis,label){
+  function transformTarget(operation,label){
     if(blocked||(!selection&&!slice))return false;
-    const {changes,moved}=flip(axis,{occupied,selectedPoints,slice});
+    const {changes,moved}=operation({occupied,selectedPoints,slice,pivot,cursor});
     cancelStroke();setHover(null);
     if(!changes.length)return false;
     const scope=selection?'selection':'slice '+'XYZ'[slice.axis]+' = '+slice.index;
@@ -198,7 +201,9 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     cancelStroke();setHover(null);select([]);setTool('select');
   }
   return {tool:active,markers,preview,ghostAt,apply,choose,activate,place,width,setWidth,deselect,blocked,
-    slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,flipTarget,stroke,cancelStroke,
+    slice,setSlice,construction,setConstruction,shape,setShape,mirror,setMirror,sample,selectBox,selectedPoints,stroke,cancelStroke,
+    pivot,setPivot,flipTarget:(axis,label)=>transformTarget(settings=>flip(axis,settings),label),
+    rotateTarget:(plane,turn,label)=>transformTarget(settings=>rotate(plane,turn,settings),label),
     paintSelection:()=>editSelection('paint'),eraseSelection:()=>editSelection('erase')};
 }
 
@@ -272,12 +277,26 @@ export function ToolSettings({session}){
       <input type="range" aria-label="Slice index" min="0" max={size[axis]-1} value={slice.index}
         onChange={e=>run('slice.set',{axis,index:+e.target.value})}/>
       <output>{slice.index}</output></label>}
-    {(selectedPoints.length>0||slice)&&<div className="option-row flip-tools">
-      <span>{selectedPoints.length?'Flip selection':'Flip slice'}</span>
-      {session.flips.map(({id,label,icon:Icon,disabled,axis})=>
-        <button key={id} aria-label={label} title={disabled||label+' · '+axis+' axis'}
-          disabled={!!disabled} onClick={()=>run(id)}><Icon/>{axis}</button>)}
-    </div>}
+    {(selectedPoints.length>0||slice)&&<>
+      <div className="option-row transform-tools">
+        <span>{selectedPoints.length?'Flip selection':'Flip slice'}</span>
+        {session.flips.map(({id,label,icon:Icon,disabled,axis})=>
+          <button key={id} aria-label={label} title={disabled||label+' · '+axis+' axis'}
+            disabled={!!disabled} onClick={()=>run(id)}><Icon/>{axis}</button>)}
+      </div>
+      <div className="option-row transform-tools">
+        <span>Rotate</span>
+        {session.rotations.map(({id,label,icon:Icon,disabled,angle})=>
+          <button key={id} aria-label={label} title={disabled||label}
+            disabled={!!disabled} onClick={()=>run(id)}>{angle===90&&<Icon/>}{angle}°</button>)}
+      </div>
+      <label className="option-row">Pivot
+        <select aria-label="Rotation pivot" value={session.pivot} onChange={e=>run('pivot.'+e.target.value)}>
+          {session.pivots.map(({id,label,disabled,value})=>
+            <option key={id} disabled={!!disabled} value={value}>{label}</option>)}
+        </select>
+      </label>
+    </>}
     {selectedPoints.length>0&&<div className="selection-ops">
       <div className="tool-heading">{selectedPoints.length} selected</div>
       <IconButton icon={Paintbrush} label="Paint selection" disabled={blocked} onClick={()=>run('selection.paint')}/>

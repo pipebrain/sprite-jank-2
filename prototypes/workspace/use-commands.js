@@ -196,7 +196,9 @@ export function useCommands(s,tools,paused){
   const target=activeView(desk);
   const axes=flipAxes(desk.cameras[target??desk.selectedView],s.slice);
   const flips=['flip.horizontal','flip.vertical'].map((id,i)=>({...byId.get(id),axis:'XYZ'[axes[i]]}));
-  const api={commands,controls,shortcut:id=>controls.shortcut(id),run,runAt,reason,applyAt,strokeAt,flips,
+  const rotations=commands.filter(c=>c.id.startsWith('rotate.'));
+  const pivots=commands.filter(c=>c.id.startsWith('pivot.'));
+  const api={commands,controls,shortcut:id=>controls.shortcut(id),run,runAt,reason,applyAt,strokeAt,flips,rotations,pivots,
     entries,clearLog:()=>writeLog([]),toggleRecord,
     target,activateView,line,setLine,quickOpen,openBar,dismissLine,lineMode,setLineMode,lineFocus,focusList,
     consumeLineFocus:()=>focusLine(0),consumeListFocus:()=>focusSearch(0),

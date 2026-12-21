@@ -140,6 +140,24 @@ Choose **Edit → Flip Horizontal** or **Flip Vertical**. The same buttons appea
 
 For example, to correct a mirrored underside on layer 4, choose **Bottom (−Z)**, clear any selection and enter `slice z 4`. Use **Flip Horizontal** (X), then `slice off` to inspect the full model.
 
+## Rotate a selection or slice
+
+Select voxels with **Box Select** or enable a slice. Choose **Rotate 90° Clockwise**, **Rotate 90° Counterclockwise** or **Rotate 180°** from **Edit** or **Tool Settings**. The matching commands are `rotate cw`, `rotate ccw` and `rotate 180`.
+
+The selected viewport sets the direction. A clockwise turn viewed from Bottom goes the opposite way to one viewed from Top. An active slice fixes the plane. For an edge-on slice the editor uses Right for X, Front for Y and Top for Z. A box can span several layers and each voxel keeps its depth.
+
+Choose **Edit → Rotation pivot** or use **Pivot** in **Tool Settings**. Making a new selection or changing the slice resets the pivot to its default.
+
+| Pivot | Command | Centre of rotation |
+| --- | --- | --- |
+| Selection Centre | `pivot selection` | Centre of the selected voxels’ bounding box. The default for a selection. |
+| Slice Centre | `pivot slice` | Centre of the full slice grid. The default when only a slice is active. |
+| 3D Cursor | `pivot cursor` | The cursor projected onto each layer being turned. The cursor stays put. |
+
+A selection always limits which voxels move, even with Slice Centre or 3D Cursor. The selection moves with the voxels. Each change takes one undo step. A collision with an unselected voxel or a move outside the grid cancels the whole turn.
+
+On a 3 × 2 selection, the centre sits halfway between cells along one axis. The editor snaps the whole shape together and reverses the offset on the next turn. Four quarter-turns restore every cell and colour. For **Slice Centre** on a grid with one odd and one even side, quarter-turns use the lower of the two central cells. Choose **Rotate 180°** for an exact half-turn about the full grid centre. Two snapped quarter-turns can differ from that result by one cell.
+
 ## Use the navigation gizmo
 
 The default **Hybrid** combines labelled cube faces with signed XYZ axes. Drag to orbit, click a face or axis for a straight view, click an edge for a diagonal or a corner for an isometric view. Selecting the current face again switches to the opposite side. Right looks from +X and Left looks from −X. Hover or focus the gizmo to reveal Home, flip and 90° roll controls. They remain visible on touch screens. With the keyboard, focus a face or axis, cycle with arrows and press Enter or Space to select. Rotation lock prevents accidental orbit drags.

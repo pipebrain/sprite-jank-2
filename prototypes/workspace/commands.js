@@ -8,7 +8,7 @@ import {toggleNavigation} from './navigation.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
-  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2
+  FilePlus2,FolderOpen,Save,SaveAll,Clock3,Trash2,FlipHorizontal2,FlipVertical2,RotateCw,RotateCcw,Repeat2
 } from 'lucide-react';
 
 const axes='xyz',sizes=[1,3,5,7];
@@ -53,8 +53,7 @@ function colourArg(text){
   if(slot<1)fail('Choose a palette name, hex colour or slot from 1 to '+(palette.length-1)+'.');
   return [slot];
 }
-function viewAxes(camera,slice){
-  const {right,down}=cameraPlane(camera);
+function viewAxes({right,down},slice){
   const dominant=(vector,skip)=>[0,1,2].filter(index=>index!==skip)
     .reduce((a,b)=>Math.abs(vector[a])>=Math.abs(vector[b])?a:b);
   const x=dominant(right),y=dominant(down,x);
@@ -67,13 +66,23 @@ function viewAxes(camera,slice){
   return basis;
 }
 export function flipAxes(camera={},slice){
-  const [horizontal,vertical]=viewAxes(camera,slice);
+  const [horizontal,vertical]=viewAxes(cameraPlane(camera),slice);
   return [horizontal[0],vertical[0]];
+}
+function rotationPlane(camera={},slice){
+  const plane=cameraPlane(camera);
+  const [[u],[v]]=viewAxes(plane,slice);
+  // A slice can be oblique even if its normal is not the dominant view
+  // axis. Project the two real axes to tell which face is visible. For an
+  // edge-on slice use the usual Right, Front or Top orientation.
+  const {right,down}=plane;
+  const area=right[u]*down[v]-right[v]*down[u];
+  return {u,v,clockwise:Math.abs(area)<1e-9?Math.sign(u-v):Math.sign(area)};
 }
 function nudge(s,id,direction){
   const delta={left:[0,-1],right:[0,1],up:[1,-1],down:[1,1],deeper:[2,1],nearer:[2,-1]};
   const [dimension,sign]=delta[direction];
-  const basis=viewAxes(s.desk.cameras[id]||{},s.slice);
+  const basis=viewAxes(cameraPlane(s.desk.cameras[id]||{}),s.slice);
   const [axis,step]=basis[dimension];
   const p=[...(s.markers.ghost?.point||s.markers.cursor)];
   if(s.slice)p[s.slice.axis]=s.slice.index;
@@ -203,13 +212,29 @@ export function createCommands(s,tools){
   },{aliases:['cancel']});
   edit('selection.box','Select box','Select the cells between two grid coordinates.',(_,a,b)=>s.selectBox(a,b),
     {syntax:'select box',args:'x y z x y z',example:'select box 0 0 0 '+centre,parse:t=>[point(words(t).slice(0,3).join(' ')),point(words(t).slice(3).join(' '))]});
+  const transformDisabled=blocked||(!s.selectedPoints.length&&!s.slice?'Select voxels or enable a slice first.':'');
   for(const [dimension,direction] of ['Horizontal','Vertical'].entries()){
     const label='Flip '+direction;
     edit('flip.'+direction.toLowerCase(),label,'Edit · Reflect the selection or active slice in the targeted view.',id=>{
       const axis=flipAxes(desk.cameras[id??desk.selectedView],s.slice)[dimension];
       if(!s.flipTarget(axis,label))s.note('No change. The '+(s.selectedPoints.length?'selection':'slice')+' is empty or symmetric along '+'XYZ'[axis]+'.');
-    },{icon:dimension?FlipVertical2:FlipHorizontal2,
-      disabled:blocked||(!s.selectedPoints.length&&!s.slice?'Select voxels or enable a slice first.':'')});
+    },{icon:dimension?FlipVertical2:FlipHorizontal2,disabled:transformDisabled});
+  }
+  for(const [turn,label,icon,angle] of [
+    ['cw','Rotate 90° Clockwise',RotateCw,90],['ccw','Rotate 90° Counterclockwise',RotateCcw,90],['180','Rotate 180°',Repeat2,180]
+  ]){
+    edit('rotate.'+turn,label,'Edit · Turn the selection or active slice in the targeted view around the rotation pivot.',id=>{
+      const plane=rotationPlane(desk.cameras[id??desk.selectedView],s.slice);
+      if(!s.rotateTarget(plane,turn,label))s.note('No change. The '+(s.selectedPoints.length?'selection':'slice')+' is empty or symmetric around the pivot.');
+    },{icon,angle,disabled:transformDisabled});
+  }
+  for(const [value,label,icon,reason] of [
+    ['selection','Selection Centre',Scan,!s.selectedPoints.length&&'Select voxels first.'],
+    ['slice','Slice Centre',Grid3X3,!s.slice&&'Enable a slice first.'],
+    ['cursor','3D Cursor',Crosshair]
+  ]){
+    edit('pivot.'+value,label,'Edit · Set the rotation pivot to '+label+'.',()=>s.setPivot(value),
+      {icon,value,disabled:transformDisabled||reason});
   }
   for(const mode of ['paint','erase']){
     const label=mode==='paint'?'Paint':'Erase';

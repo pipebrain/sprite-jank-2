@@ -119,5 +119,62 @@ export function voxelTools({inside,key,size}){
     }
     return {changes,moved};
   }
-  return {box,target,flip};
+  // Turn in the viewport's plane, leaving depth alone even for a 3D box.
+  function rotate({u,v,clockwise},turn,{occupied,selectedPoints,slice,pivot,cursor}){
+    const selection=selectedPoints.length>0;
+    const lo=[0,0,0],hi=size.map(n=>n-1);
+    if(slice)lo[slice.axis]=hi[slice.axis]=slice.index;
+    if(!selection&&!slice)throw Error('Select voxels or enable a slice first.');
+    const points=selection?selectedPoints:box(lo,hi,occupied,slice);
+    if(pivot==='selection'){
+      if(!selection)throw Error('Select voxels to use Selection Centre.');
+      for(const axis of [u,v]){
+        lo[axis]=hi[axis]=points[0][axis];
+        for(const p of points){
+          lo[axis]=Math.min(lo[axis],p[axis]);
+          hi[axis]=Math.max(hi[axis],p[axis]);
+        }
+      }
+    }else if(pivot==='cursor'){
+      lo[u]=hi[u]=cursor[u];
+      lo[v]=hi[v]=cursor[v];
+    }else if(pivot!=='slice'||!slice)throw Error('Enable a slice to use Slice Centre.');
+
+    // Keep twice the centre so even spans never need per-voxel rounding.
+    let cu=lo[u]+hi[u],cv=lo[v]+hi[v];
+    const k=turn==='cw'?clockwise:-clockwise;
+    let snap=0;
+    if(turn!=='180'&&cu%2!==cv%2){
+      if(pivot==='selection'){
+        // Round the change of each lower bound toward zero. Swapping the
+        // spans on the next turn reverses this half-cell offset exactly.
+        snap=((hi[v]-lo[v])-(hi[u]-lo[u]))%2;
+      }else{
+        // A fixed slice does not swap bounds. Use one fixed cell centre
+        // for both directions when its dimensions have different parity.
+        cu-=cu%2;cv-=cv%2;
+      }
+    }
+    const moving=new Set(points.map(key));
+    const patch=new Map(),moved=[];
+    for(const p of points)patch.set(key(p),[...p,0]);
+    for(const p of points){
+      const q=p.slice();
+      if(turn==='180'){
+        q[u]=cu-p[u];
+        q[v]=cv-p[v];
+      }else{
+        q[u]=(cu+k*cv+snap)/2-k*p[v];
+        q[v]=(cv-k*cu-snap)/2+k*p[u];
+      }
+      if(!inside(q))throw Error('Rotation would move voxels outside the grid. Choose a different pivot or selection.');
+      const dest=key(q);
+      if(occupied.has(dest)&&!moving.has(dest))throw Error('Rotation would overwrite an unselected voxel. Select the whole area first.');
+      patch.set(dest,[...q,occupied.get(key(p))]);
+      if(selection)moved.push(q);
+    }
+    const changes=[...patch.values()].filter(c=>(occupied.get(key(c))??0)!==c[3]);
+    return {changes,moved};
+  }
+  return {box,target,flip,rotate};
 }
