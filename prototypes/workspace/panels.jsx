@@ -5,7 +5,6 @@ import {
   PencilRuler,Lock,LockOpen,Scan,RotateCcw,Link2,SquareTerminal,Settings2,Image
 } from 'lucide-react';
 import {ReferenceList,IconButton} from './studio.jsx';
-import {palette} from './generated.js';
 import {createViewport,isStrokeTool} from './viewport.js';
 import {Alignment,Silhouettes,Occupancy} from './inspectors.jsx';
 import {drawOverlays} from './markers.js';
@@ -124,15 +123,15 @@ function SceneViewport({api:{id}}){
       if(desk.linked.includes(id))fitLinkedViews(desk);
     };
   },[id,desk,cameras,preview]);
-  useEffect(()=>{renderer.current.setCells(cells,palette);},[id,cameras,cells]);
+  useEffect(()=>{renderer.current.setCells(cells,doc.palette);},[id,cameras,cells,doc.palette]);
   useEffect(()=>{renderer.current.setConstruction(session.construction);},[id,cameras,session.construction]);
   useEffect(()=>{renderer.current.setSlice(slice);},[id,cameras,slice]);
   const p=session.precision;
   useEffect(()=>{renderer.current.setTool(gesture,slot,operation,p.through);},[id,cameras,gesture,slot,operation,p.through]);
   useEffect(()=>{
-    const reference=source&&opacity?{source,index:refIndex,opacity:opacity/100}:null;
+    const reference=source&&opacity?{source,index:refIndex,opacity:opacity/100,palette:doc.palette}:null;
     renderer.current.setMarkers(reference?{...markers,reference,camera}:markers);
-  },[id,cameras,markers,camera,source,refIndex,opacity]);
+  },[id,cameras,markers,camera,source,refIndex,opacity,doc.palette]);
   function contextMenu(e){
     if(!session.prefs.contextMenus||e.defaultPrevented||session.controls.resolve('Mouse3')||
        e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return;

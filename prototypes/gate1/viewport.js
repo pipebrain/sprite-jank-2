@@ -1,4 +1,4 @@
-import {exampleFraming, inside, size} from './model.js';
+import {exampleFraming, inside, size, slotBuffer} from './model.js';
 
 // The empty one-cell border lets face and ambient occlusion checks use linear offsets.
 function gridIndex([sx,sy,sz]) {
@@ -61,7 +61,7 @@ function faceColor(palette, slots, stride, shaded) {
 }
 
 function surface(cells, palette, {stride,volume,address}) {
-  const slots = new Uint8Array(volume);
+  const slots = slotBuffer(volume,palette);
   // Face colours and picking IDs only need space for occupied cells.
   // Reserve ID 0 for unoccupied pixels, even on a one-cell grid.
   const points = [null];
@@ -256,7 +256,7 @@ export function renderSprite(cells, palette, camera, w, h, shaded=false) {
   // Sweep the occupied box in the same far-to-near order as renderModel.
   // A single slot grid avoids another surface cache, sort and picking buffer.
   const {stride,volume,address} = gridIndex(hi.map((v,i)=>v-lo[i]+1));
-  const slots = new Uint8Array(volume), pixels = new Uint32Array(w*h);
+  const slots = slotBuffer(volume,palette), pixels = new Uint32Array(w*h);
   const offset = address(lo.map(v=>-v));
   for (const cell of cells) slots[offset+dot(stride,cell[0],cell[1],cell[2])] = cell[3];
   const color = faceColor(palette,slots,stride,shaded);

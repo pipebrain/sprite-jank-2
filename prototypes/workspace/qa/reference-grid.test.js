@@ -110,3 +110,18 @@ test('growth rejects fixed examples, invalid pixels and sizes beyond either grid
   assert.throws(()=>growForReference(doc,0,{...guide(2,2),height:25}),/pixels/);
   assert.throws(()=>growForReference(doc,0,{...guide(1,1),slots:Uint8Array.of(13)}),/pixels/);
 });
+
+test('growth keeps 256-colour masks editable alongside their original RGBA pixels',()=>{
+  const doc={...project([1,1,1]),palette:[palette[0],...Array(256).fill('#123456')],
+    names:[names[0],...Array(256).fill('Blue')]};
+  const original={...guide(2,1),slots:Uint16Array.of(255,256),
+    rgba:Uint8ClampedArray.of(1,2,3,255,0,0,0,172)};
+  const grown=growForReference(doc,0,original);
+  assert.ok(grown.refs.every(ref=>ref.slots instanceof Uint16Array));
+  const more=growForReference(grown,1,{...guide(5,4),slots:new Uint16Array(20).fill(256)});
+  assert.equal(more.refs[0].rgba,original.rgba);
+  assert.equal(more.refs[0].slots[1],256);
+  roundTrip(more);
+  assert.throws(()=>growForReference(doc,0,{...original,slots:Uint16Array.of(256,257)}),/pixels/);
+  assert.throws(()=>growForReference(doc,0,{...original,rgba:new Uint8ClampedArray(4)}),/RGBA/);
+});

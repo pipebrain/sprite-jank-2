@@ -1,9 +1,9 @@
 import React,{useMemo,useState,useCallback,useEffect,useRef} from 'react';
 import {
   MousePointer2,Plus,Eraser,Paintbrush,Crosshair,LocateFixed,RotateCcw,Move,RotateCw,Scaling,Box,
-  Pipette,PaintBucket,Slash,RectangleHorizontal,Grid3X3
+  Pipette,PaintBucket,Slash,RectangleHorizontal,Grid3X3,Palette as Swatches
 } from 'lucide-react';
-import {inside,key,size} from './model.js';
+import {inside,key,size,slotBuffer} from './model.js';
 import {names,palette} from './generated.js';
 import {IconButton,Palette} from './studio.jsx';
 import {voxelTools} from './voxel-tools.js';
@@ -78,16 +78,16 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     setGrid(gridDefaults);changeSlice(null);place(middle());
     select([]);setHover(null);setAnchor(null);setDraft(null);
   }
-  // An indexed palette uses at most 2 MiB even on a full grid. Reuse the
+  // An indexed palette uses at most 4 MiB even on a full grid. Reuse the
   // original cells for iteration rather than building millions of map entries.
   const occupied=useMemo(()=>{
-    const slots=new Uint8Array(size[0]*size[1]*size[2]);
+    const slots=slotBuffer(size[0]*size[1]*size[2],doc.palette);
     for(const cell of cells)slots[key(cell)]=cell[3];
     return {
       has:id=>!!slots[id],get:id=>slots[id]||undefined,
       *keys(){for(const cell of cells)yield key(cell);}
     };
-  },[cells,documentId,doc.size]);
+  },[cells,documentId,doc.size,doc.palette]);
   const blocked=doc.blocked||busy;
   const active=blocked&&drawing(tool)?'select':tool;
   const selectMode=active==='select'?choice??'single':'single';
@@ -151,7 +151,7 @@ export function useEditing({cells,slot,setSlot,edit,transform,doc,documentId,bus
     if(ghost)ghost={...ghost,operation:ghost.tool===gesture?operation:ghost.tool,
       color:palette[slot],invalid:!valid(ghost.point)||!ghost.points.length};
     return {cursor,selection,selectedPoints,ghost,anchor:anchor?.point,anchorAxis:anchor?.axis};
-  },[hover,cursor,selection,selectedPoints,gesture,operation,settings,slot,draft,anchor,transforming]);
+  },[hover,cursor,selection,selectedPoints,gesture,operation,settings,slot,draft,anchor,transforming,doc.palette]);
 
   function selectBox(start,end){
     const points=valid(start)&&valid(end)?box(start,end,occupied,slice):[];
@@ -408,11 +408,12 @@ export function ToolPanel({session}){
 
 export function Colours({session}){
   const {slot,run}=session;
-  return <aside className="swatches">
+  return <aside className={'swatches'+(palette.length>13?' expanded-palette':'')}>
     <Palette label={session.projectName+' palette'} slot={slot} choose={n=>run('colour.set',n)}/>
     <div className="pigment">
       <i style={{background:palette[slot]}}/>
-      <div>{names[slot]}<small>{palette[slot]}</small></div>
+      <div title={names[slot]}>{names[slot]===palette[slot]?'Slot '+slot:names[slot]}<small>{palette[slot]}</small></div>
+      <IconButton label="Edit project palette" icon={Swatches} onClick={()=>run('palette.open')}/>
     </div>
   </aside>;
 }

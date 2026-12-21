@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {palette,names,makeTruth} from '../../gate1/fixture.js';
 import {renderView,views} from '../../gate1/model.js';
-import {encodeProject,decodeProject,parseProject,projectFilename,validateSize,maxProjectBytes} from '../project-file.js';
+import {encodeProject,decodeProject,encodeRGBA,parseProject,projectFilename,validateSize,maxProjectBytes} from '../project-file.js';
 import {createProjectStore,openProjectFile,saveProjectFile} from '../project-storage.js';
 
 const empty=(name='Grid')=>({name,size:[9,7,5],palette,names,refs:[],base:[],edits:new Map(),
@@ -14,6 +14,10 @@ function references(){
     width:2,height:1,x:0-i,y:i,slots:Uint8Array.of(0,i?0:12),enabled:!i,
     ...(i?{}:{custom:true,filename:'mask.png',modified:true})
   }));
+}
+function customColours(count){
+  return {palette:[palette[0],...Array.from({length:count},(_,i)=>'#'+i.toString(16).padStart(6,'0'))],
+    names:[names[0],...Array.from({length:count},(_,i)=>'Colour '+(i+1))]};
 }
 
 test('portable project runs independently of the active editor grid',()=>{
@@ -52,8 +56,67 @@ test('wide grids retain high coordinates, 512² guides and edits through disk an
   await store.autosave(doc);
   assert.deepEqual(await store.read(store.recoveryId),doc);
   await store.clearRecovery();
-  // Both cell lists and all three palettes of reference pixels must fit.
-  assert.ok(maxProjectBytes>2*2_097_152*'[511,511,511,12],'.length+3*512*512*'12,'.length);
+  // Include three original RGBA images and up to six bytes per escaped
+  // UTF-16 code unit for all names, with 64 KiB for the remaining metadata.
+  const guides=3*(512*512*'256,'.length+4*Math.ceil(512*512*4/3));
+  const text=6*(257*128+3*512+128+256)+64*1024;
+  assert.ok(maxProjectBytes>2*2_097_152*'[511,511,511,256],'.length+guides+text);
+});
+
+test('1 to 256 colours plus empty survive projects, guide masks and v1 snapshots',()=>{
+  for(const n of [1,12,255,256]){
+    const Slots=n===256?Uint16Array:Uint8Array;
+    const refs=references().map(ref=>({...ref,slots:Slots.of(0,n)}));
+    refs[0].rgba=Uint8ClampedArray.of(42,17,255,0,210,0,12,183);
+    const doc={...empty(),...customColours(n),refs,base:[[1,0,0,n],[2,0,0,n]],
+      edits:new Map([[1,[1,0,0,0]],[3,[3,0,0,n]]])};
+    const encoded=encodeProject(doc);
+    assert.deepEqual(decodeProject(encoded),doc);
+    const data=JSON.parse(encoded);
+    assert.equal(data.refs[0].rgba,Buffer.from(refs[0].rgba).toString('base64'));
+    assert.equal(data.refs[0].rgba,encodeRGBA(refs[0].rgba));
+    const snapshot={...data,format:undefined,version:1,cells:[[2,0,0,n],[3,0,0,n]]};
+    assert.deepEqual(decode(snapshot),{...doc,base:[[2,0,0,n]],label:'Import snapshot'});
+    assert.throws(()=>decode({...data,base:[[0,0,0,n],[0,0,0,n]]}),/Duplicate/);
+    assert.throws(()=>decode({...snapshot,edits:[[3,0,0,0]]}),/disagree/);
+    assert.throws(()=>decode({...data,edits:[[0,0,0,n+1]]}),/colour slot/);
+    data.refs[0].slots[0]=n+1;
+    assert.throws(()=>decode(data),/reference pixels/);
+  }
+});
+
+test('large original guide and slot 256 survive recovery without narrowing',async t=>{
+  replace(t,'indexedDB',undefined);
+  replace(t,'localStorage',undefined);
+  const refs=references().map(ref=>({...ref,slots:Uint16Array.from(ref.slots)}));
+  const rgba=Uint8ClampedArray.from({length:512*512*4},(_,i)=>i%256);
+  refs[0]={...refs[0],width:512,height:512,slots:new Uint16Array(512*512).fill(256),rgba};
+  const doc={...empty('Wide palette'),...customColours(256),size:[512,8,512],refs,
+    base:[[511,7,511,256]],edits:new Map([[0,[0,0,0,256]]])};
+  const store=createProjectStore();
+  await store.autosave(doc);
+  const restored=await store.read(store.recoveryId);
+  assert.deepEqual(restored,doc);
+  assert.notEqual(restored.refs[0].rgba,rgba);
+  await store.clearRecovery();
+});
+
+test('malformed palettes and original pixel data cannot enter a project',()=>{
+  const project={...empty(),refs:references()};
+  const data=JSON.parse(encodeProject(project));
+  for(const patch of [
+    customColours(0),customColours(257),{palette:[...palette,'#abcdef']},
+    {names:[...names.slice(0,-1),' ']},{names:[...names.slice(0,-1),'x'.repeat(129)]},
+    {palette:['#ffffff01',...palette.slice(1)]},{palette:[palette[0],'#ffffff00',...palette.slice(2)]}
+  ])assert.throws(()=>decode({...data,...patch}),/palette|colour/);
+  for(const rgba of [null,[],123,'','invalid','!'.repeat(12),'AAAAAAAAAAAA','AAAAAAAAAAB=','AAAAAAAAAA==']){
+    data.refs[0].rgba=rgba;
+    assert.throws(()=>decode(data),/RGBA/);
+  }
+  for(const rgba of [null,[],new Uint8Array(8),new Uint8ClampedArray(7)]){
+    project.refs[0].rgba=rgba;
+    assert.throws(()=>encodeProject(project),/RGBA/);
+  }
 });
 
 test('v1 snapshot imports visible cells, reference masks and editable overrides',()=>{
@@ -91,6 +154,7 @@ test('blocked projects require a valid reconstruction, while freeform masks are 
   assert.throws(()=>decode(raw),/32 × 20 × 48/);
   raw.size=[32,20,48];
   raw.blocked=true;
+  assert.throws(()=>decode({...raw,...customColours(256)}),/twelve/);
   const restored=decode(raw);
   assert.equal(restored.blocked,true);
   assert.deepEqual(decodeProject(encodeProject(restored)),restored);

@@ -1,22 +1,21 @@
-import {registered,rgba,views} from './model.js';
-import {palette} from './generated.js';
+import {registered,registeredRGBA,rgba,views} from './model.js';
 
 const sources={Front:0,Back:0,Side:1,Left:1,Top:2,Bottom:2};
 const images=new WeakMap();
 
 // A new source object is created on import, registration or mask edits.
 // Cache only the small registered raster, never the projected screen image.
-function raster(source,index){
+function raster(source,index,palette){
   const cached=images.get(source);
-  if(cached?.index===index)return cached.image;
+  if(cached?.index===index&&cached.palette===palette)return cached.image;
   const view=views[index];
-  const {slots}=registered(source,view);
   const image=document.createElement('canvas');
   image.width=view.width;
   image.height=view.height;
-  const pixels=new ImageData(rgba(slots,palette),view.width,view.height);
+  const data=source.rgba?registeredRGBA(source,view):rgba(registered(source,view).slots,palette);
+  const pixels=new ImageData(data,view.width,view.height);
   image.getContext('2d').putImageData(pixels,0,0);
-  images.set(source,{index,image});
+  images.set(source,{index,palette,image});
   return image;
 }
 
@@ -36,6 +35,6 @@ export function drawReference(ctx,view,reference,camera){
   ctx.setTransform(ux,uy,-vx,-vy,x,y);
   ctx.imageSmoothingEnabled=false;
   ctx.globalAlpha=Math.min(1,opacity);
-  ctx.drawImage(raster(source,index),0,0);
+  ctx.drawImage(raster(source,index,reference.palette),0,0);
   ctx.restore();
 }

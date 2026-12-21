@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Box,Grid3X3,Scaling,FileBox,History,Trash2,X} from 'lucide-react';
 import {Dialog} from './studio.jsx';
 import {names,palette} from './generated.js';
-import {maxGridAxis,maxGridCells,projectFilename,validateSize} from './project-file.js';
+import {encodeRGBA,maxGridAxis,maxGridCells,projectFilename,validateSize} from './project-file.js';
 import {createProjectStore,openProjectFile,saveProjectFile} from './project-storage.js';
 import './projects.css';
 
@@ -247,5 +247,5 @@ export function useProjects(state,notify){
   </div>;
   const newFromReference=(doc,reference)=>replace({doc,fresh:true,reference});
   return {dirty,working,projectName:file.name,fileAction,importReference,newFromReference,
-    prompt:prompt||problem,dialogContent,exportModel:()=>state.exportModel(file.name)};
+    prompt:prompt||problem,dialogContent,exportModel:()=>state.exportModel(file.name,encodeRGBA)};
 }

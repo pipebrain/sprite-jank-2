@@ -50,9 +50,28 @@ Spacing can follow zoom or brush width, or use 1, 2, 4, 8 or a custom whole numb
 
 - **File → Examples** opens the starter cube or Kestrel. Open `Workspace.html#kestrel` to start directly with the robot, as the reconstruction tests do.
 - **Help → Tutorials → Reference Alignment** opens the shifted Kestrel side image. Set its Y offset to +3 to restore the silhouette match.
-- **File → Import Reference Image (PNG)** accepts images up to 512 × 512 pixels and 4 MiB. Each pixel maps to one grid cell. Colours snap to the project palette and alpha below 128 is empty. Choose Front (X × Z), Side (Y × Z) or Top (X × Y). Use the image button in Front, Right or Top view to show the guide. A guide alone adds no voxels to a hand-built scene.
+- **File → Import Reference Image (PNG)** accepts images up to 512 × 512 pixels and 4 MiB. Each pixel maps to one grid cell. Choose Front (X × Z), Side (Y × Z) or Top (X × Y). Use the image button in Front, Right or Top view to show the guide. Set opacity to 100% to see its own colours. A guide alone adds no voxels to a hand-built scene.
 - If the image is larger than the chosen plane, **Grow grid and import** expands only the necessary axes. Voxels and other guides keep their positions. One Undo restores the previous grid and guide. **New project from PNG** starts an empty project with the image at native size and up to 16 layers of depth. It uses fewer layers if needed to stay within 2,097,152 cells.
 - When the current project cannot grow within that budget or uses Kestrel’s fixed 32 × 20 × 48 reconstruction, only the new-project option is available for oversized images. Masks that fit Kestrel still drive its solver. Use the Reconstruction workspace to select images, edit masks and adjust offsets.
+
+## Project palettes
+
+Choose **Edit → Project Palette**, the palette icon in **Colour**, or **Menu → Project Palette** on small screens. The project stores 1–256 named RGB swatches. Slot 0 represents empty space. All 256 Doom PLAYPAL entries are paintable, with file indices 0–255 corresponding to project slots 1–256.
+
+- **Edit a swatch** with the colour picker, six-digit hex field or name field. **Apply** updates every voxel using that slot, across all views. Add or remove swatches with the plus and trash buttons. Replacing a palette or removing a swatch matches existing colours to their nearest RGB values. The changes in one Apply are a single Undo step. Cancel discards the draft.
+- **Palette source** offers the original project palette, Kestrel, Doom PLAYPAL and colours extracted from a reference. The Doom preset uses [Freedoom Phase 2 bank 0](../../docs/spritejank-2.0/PROVENANCE.md), credited in the offline notices. Kestrel’s live reconstruction uses 12 colours. Changing that count requires opting into an editable scene with guides. Undo restores live reconstruction.
+- **Import** reads GIMP GPL, JASC PAL or raw RGB PAL/LMP (first 768-byte bank) up to 256 KiB. Select one or more PNGs to extract a shared palette for a sprite set, with the same per-image limits as reference guides and up to 2,097,152 pixels combined. Extraction keeps unique colours in first-seen order. If there are more than 256, it uses the 256 most frequent, breaking ties by first appearance. **New project from PNG** selects extraction by default. Growing an existing grid keeps its project palette.
+- **GPL** exports the displayed palette with names. **LMP** writes one 256-colour PLAYPAL bank. Both export the current draft without applying it.
+
+New PNG guides retain the decoded RGBA pixels separately from the indexed mask. Palette changes leave the guide's original colours intact. The mask and palette extraction use pixels with alpha of at least 128. A manual mask stroke changes the corresponding guide pixels too. Project saves, recovery and JSON snapshots preserve this data. Earlier projects still open with their indexed masks. Reimport the source PNG to recover colours discarded by an older importer.
+
+| Command | Result |
+| --- | --- |
+| `palette` | Open the editor |
+| `palette set 8 #FF8844 Copper` | Edit colour and optional name for slot 8 |
+| `palette preset doom` | Switch to Doom PLAYPAL. Use `kestrel` for the starter palette |
+| `palette extract front` | Build a palette from the Front reference. Also accepts `side` or `top` |
+| `colour 256` | Select the last swatch of a 256-colour project |
 
 ## Customize the interface
 

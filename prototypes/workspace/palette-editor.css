@@ -1,0 +1,50 @@
+dialog:has(.palette-editor) {width:min(540px,96vw)}
+.palette-editor fieldset {border:0;min-width:0;margin:0;padding:18px 20px;display:grid;gap:10px}
+.palette-editor label {display:grid;gap:6px;font-size:12px;font-weight:550;color:#c9d0da;min-width:0}
+.palette-source,.swatch-edit {display:grid;align-items:end;gap:9px}
+.palette-source {grid-template-columns:minmax(0,1fr) auto}
+.palette-editor :is(select,input[type=text]) {width:100%;font-size:13px;min-width:0;height:36px;text-align:left;margin:0;
+  padding:6px 9px;background:#14181e;border:1px solid #414956;border-radius:5px;color:var(--text)}
+.palette-editor p,.palette-editor small {color:#b4bfce;font-size:12px;line-height:1.5}
+.palette-editor [role=alert] {color:#ff998a}
+.palette-editor .palette-count {display:flex;align-items:center;justify-content:space-between;margin-top:4px;font-size:13px}
+.palette-editor .palette,dialog>.palette.many {
+  display:grid;grid-template-columns:repeat(16,minmax(0,1fr));overflow:auto;max-height:36dvh;gap:5px;
+  align-content:start;padding:6px;margin:0;background:#12161c;border-radius:6px;scrollbar-gutter:stable
+}
+dialog>.palette.many {margin:8px 16px;max-height:18dvh}
+.palette-editor .palette button,dialog>.palette.many button {width:100%;height:auto;min-width:0;aspect-ratio:1;border-radius:3px}
+@media(min-width:521px){
+  .palette-editor .palette.many {gap:4px;max-height:clamp(148px,calc(94dvh - 418px),450px)}
+  .palette-editor .palette.many button {aspect-ratio:1.22}
+}
+.swatch-edit {grid-template-columns:36px 93px minmax(0,1fr) 32px 32px;gap:6px}
+.swatch-edit input[type=color] {padding:0;width:36px;height:36px;border:1px solid #646e80;border-radius:6px;overflow:hidden;cursor:pointer}
+.swatch-edit input[type=color]::-webkit-color-swatch-wrapper {padding:0}
+.swatch-edit input[type=color]::-webkit-color-swatch {border:none}
+.swatch-edit .icon {height:36px}
+.palette-editor footer {flex-wrap:wrap;gap:7px}
+.palette-editor footer button:nth-child(2) {margin-right:auto}
+.palette-editor label.extract-option,.reference-options label.extract-option {display:flex;align-items:center;gap:8px;line-height:1.45}
+.reference-options label.extract-option {margin-top:8px}
+label.extract-option input[type=checkbox] {width:16px;height:16px;accent-color:var(--orange);flex:none;margin:0}
+.swatches .pigment div {max-width:95px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.swatches .pigment i {flex-shrink:0}
+.desktop .swatches.expanded-palette,.compact .swatches.expanded-palette {
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden;padding:6px 9px;gap:4px
+}
+.swatches.expanded-palette .palette.many {
+  display:grid;flex:1;min-height:0;overflow:auto;gap:5px;align-content:start;
+  grid-template-columns:repeat(auto-fill,minmax(21px,1fr));padding:5px;width:100%
+}
+.swatches.expanded-palette .palette.many button {width:100%;min-width:0;height:auto;aspect-ratio:1;border-radius:3px}
+.swatches.expanded-palette .pigment {display:flex;justify-content:center;margin:0;width:auto;border:0;padding:0}
+.swatches.expanded-palette .pigment i {width:22px;height:22px}
+@media(max-width:520px){
+  .palette-editor fieldset {padding:12px}
+  .palette-editor .palette,dialog>.palette.many {grid-template-columns:repeat(8,minmax(0,1fr))}
+  .palette-editor footer {padding:12px}
+  .palette-editor footer button {padding:0 8px;font-size:12px;gap:4px}
+  .swatch-edit {grid-template-columns:34px 82px minmax(0,1fr) 28px 28px;gap:4px}
+  .swatches.expanded-palette .palette.many {grid-template-columns:repeat(auto-fill,minmax(32px,1fr))}
+}

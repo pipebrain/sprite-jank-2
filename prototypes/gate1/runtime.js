@@ -40,7 +40,7 @@ export function startEngine() {
   return {ready,solve};
 }
 
-export async function decodePNG(blob,index,maxAxis) {
+export async function readPNG(blob,index,maxAxis) {
   // A 512 × 512 reference may already exceed 1 MiB before PNG metadata.
   if (blob.size>4*1024*1024) throw Error('Choose a PNG up to 4 MiB.');
   const header=new Uint8Array(await blob.slice(0,24).arrayBuffer());
@@ -60,10 +60,17 @@ export async function decodePNG(blob,index,maxAxis) {
     surface.width=width; surface.height=height;
     const ctx=surface.getContext('2d');
     ctx.drawImage(image,0,0);
-    const slots=quantize(ctx.getImageData(0,0,width,height).data,palette);
-    if (!slots.some(Boolean)) throw Error('The PNG has no visible pixels.');
-    return {width,height,slots,x:0,y:0,enabled:true};
+    return {width,height,rgba:ctx.getImageData(0,0,width,height).data};
   } finally { image.close(); }
+}
+
+export async function decodePNG(blob,index,maxAxis) {
+  const {width,height,rgba}=await readPNG(blob,index,maxAxis);
+  const slots=quantize(rgba,palette);
+  if (!slots.some(Boolean)) throw Error('The PNG has no visible pixels.');
+  // Only the workspace keeps independent source pixels. The standalone
+  // reconstruction and its embedded fixtures use indexed masks as before.
+  return {width,height,slots,x:0,y:0,enabled:true,...(maxAxis?{rgba}:{})};
 }
 
 export async function decodeExamples() {

@@ -1,4 +1,4 @@
-import {maxGridCells,validateSize} from './project-file.js';
+import {maxGridCells,validateGuidePixels,validateSize} from './project-file.js';
 
 // Image columns and rows project onto these grid axes in model.js.
 const planes=[
@@ -24,9 +24,9 @@ export function newReferenceSize(index,{width,height}){
   return validateSize(size);
 }
 
-function keepGuide(ref,{across,up},before,after){
+function keepGuide(ref,{across,up},before,after,Slots){
   const width=after[across],height=after[up];
-  if(!ref)return {width,height,x:0,y:0,enabled:false,slots:new Uint8Array(width*height)};
+  if(!ref)return {width,height,x:0,y:0,enabled:false,slots:new Slots(width*height)};
   // registered() centres columns and anchors rows at the bottom, except
   // for Top. Its rows run down from +Y, so the lower margin rounds up.
   const x=ref.x+Math.floor((before[across]-ref.width)/2)-Math.floor((width-ref.width)/2);
@@ -39,13 +39,14 @@ export function growForReference(doc,index,reference){
   if(doc.example)throw Error('Kestrel reconstruction uses a fixed grid.');
   if(!Number.isInteger(index)||!planes[index])throw Error('Choose Front, Side or Top.');
   const size=validateSize(referenceSize(doc.size,index,reference));
-  const {width,height,slots}=reference;
-  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
-    !(slots instanceof Uint8Array)||slots.length!==width*height||slots.some(slot=>slot>12))
+  const {width,height}=reference;
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)
     throw Error('Invalid reference pixels.');
+  validateGuidePixels(reference,doc.palette);
+  const Slots=doc.palette.length>256?Uint16Array:Uint8Array;
   const refs=planes.map((plane,i)=>i===index
     ?{...reference,x:0,y:0,enabled:true,custom:true,shifted:false,modified:false}
-    :keepGuide(doc.refs[i],plane,doc.size,size));
+    :keepGuide(doc.refs[i],plane,doc.size,size,Slots));
   // Only X and Y affect the linear address, including deletion overrides.
   const [sx,sy]=size;
   let edits=doc.edits;

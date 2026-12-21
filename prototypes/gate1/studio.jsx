@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, Mouse, ChevronRight, TriangleAlert, Check, Focus, ScanLine, Info, FileImage,
 } from 'lucide-react';
 import {palette, names, notices, truth, references} from './generated.js';
-import {measurements, rebuild, example, history, editCells, editPatch, materialize, views, rgba, size, exampleSize, configureGrid} from './model.js';
+import {measurements, rebuild, example, history, editCells, editPatch, materialize, views, rgba, registeredRGBA, slotBuffer, size, exampleSize, configureGrid} from './model.js';
 import {startEngine,decodeExamples,decodePNG} from './runtime.js';
 import {createViewport} from './viewport.js';
 import './style.css';
@@ -39,24 +39,32 @@ function Logo(){
 function IconButton({icon:Icon,label,active,...props}) {
   return <button type="button" className={'icon'+(active?' on':'')} aria-label={label} title={label} {...props}><Icon size={17}/></button>;
 }
-function Bitmap({slots,view,marked,className='',...props}) {
+function Bitmap({slots,view,marked,source,pixels,colours=palette,className='',...props}) {
   const ref=useRef();
   useEffect(()=>{
-    const data=rgba(slots,palette);
+    const data=source?.rgba?registeredRGBA(source,view):pixels?.rgba??rgba(slots,colours);
     if (marked) slots.forEach((s,k)=>{
       const projected=marked[k];
       if (s && !projected) data.set([255,75,112,255],k*4);
       if (!s && projected) data.set([86,217,255,255],k*4);
     });
     ref.current.getContext('2d').putImageData(new ImageData(data,view.width,view.height),0,0);
-  },[slots,view,marked]);
+  },[slots,view,marked,source,pixels,colours]);
   return <canvas ref={ref} width={view.width} height={view.height} className={'bitmap '+className}
     style={{aspectRatio:view.width+'/'+view.height}} {...props}/>;
 }
-function Palette({slot,choose,label='Kestrel palette'}) {
-  return <div className="palette" aria-label={label}>
-    {palette.slice(1).map((color,i)=><button key={i} style={{backgroundColor:color}}
-      title={names[i+1]+' · '+color} aria-label={'Use '+names[i+1]} aria-pressed={slot===i+1}
+function Palette({slot,choose,label='Kestrel palette',colours=palette,labels=names}) {
+  const grid=useRef();
+  useEffect(()=>{
+    const el=grid.current,child=el.children[slot-1];
+    if(!child||el.scrollHeight<=el.clientHeight)return;
+    const box=el.getBoundingClientRect(),selected=child.getBoundingClientRect();
+    if(selected.top<box.top)el.scrollTop+=selected.top-box.top-5;
+    else if(selected.bottom>box.bottom)el.scrollTop+=selected.bottom-box.bottom+5;
+  },[slot,colours.length]);
+  return <div ref={grid} className={'palette'+(colours.length>13?' many':'')} aria-label={label}>
+    {colours.slice(1).map((color,i)=><button key={i} type="button" style={{backgroundColor:color}}
+      title={labels[i+1]+' · '+color+' · Slot '+(i+1)} aria-label={'Use '+labels[i+1]} aria-pressed={slot===i+1}
       onClick={()=>choose(i+1)}/>)}
   </div>;
 }
@@ -70,7 +78,7 @@ function Dialog({title,dismiss,children}) {
 }
 function MaskEditor({source,view,dismiss,apply,slot:initial}) {
   const [slot,setSlot]=useState(initial), [erase,setErase]=useState(false);
-  const [stack,dispatch]=useReducer(history,{past:[],present:source.slots,future:[]});
+  const [stack,dispatch]=useReducer(history,{past:[],present:{slots:source.slots,rgba:source.rgba},future:[]});
   const draft=useRef(), previous=useRef(), [live,setLive]=useState(null);
   function draw(e) {
     if (!draft.current) return;
@@ -82,15 +90,19 @@ function MaskEditor({source,view,dismiss,apply,slot:initial}) {
     const [px,py]=previous.current||[x,y], dx=x-px, dy=y-py;
     previous.current=[x,y];
     const count=Math.max(1,Math.abs(dx),Math.abs(dy)), s=erase?0:slot;
+    const colour=draft.current.rgba&&rgba([s],palette);
     for(let n=1;n<=count;n++) {
       const u=Math.round(px+n*dx/count), v=Math.round(py+n*dy/count);
-      draft.current[v*source.width+u]=s;
+      const i=v*source.width+u;
+      draft.current.slots[i]=s;
+      if(colour)draft.current.rgba.set(colour,i*4);
     }
-    setLive(draft.current.slice());
+    setLive({...draft.current});
   }
   function finish(){
     if (!draft.current) return;
-    if (draft.current.some((v,i)=>v!==stack.present[i])) dispatch(draft.current);
+    const {slots,rgba}=draft.current;
+    if(slots.some((v,i)=>v!==stack.present.slots[i])||rgba?.some((v,i)=>v!==stack.present.rgba[i]))dispatch(draft.current);
     draft.current=null; previous.current=null; setLive(null);
   }
   return <Dialog title={'Edit '+view.label.toLowerCase()+' mask'} dismiss={dismiss}>
@@ -103,8 +115,12 @@ function MaskEditor({source,view,dismiss,apply,slot:initial}) {
       <small>{source.width} × {source.height} px</small>
     </div>
     <div className="drawwell checker"><div className="maskframe" style={{'--w':source.width,'--h':source.height}}>
-      <Bitmap view={source} slots={live||stack.present} aria-label="Mask pixels"
-      onPointerDown={e=>{if(e.isPrimary){e.currentTarget.setPointerCapture(e.pointerId);draft.current=stack.present.slice();draw(e);}}}
+      <Bitmap view={source} slots={(live||stack.present).slots} pixels={live||stack.present} aria-label="Mask pixels"
+      onPointerDown={e=>{if(e.isPrimary){
+        e.currentTarget.setPointerCapture(e.pointerId);
+        draft.current={slots:stack.present.slots.slice(),rgba:stack.present.rgba?.slice()};
+        draw(e);
+      }}}
       onPointerMove={e=>{if(e.isPrimary)draw(e);}} onLostPointerCapture={finish}/></div></div>
     <Palette slot={erase?0:slot} choose={s=>{setSlot(s);setErase(false);}}/>
     <footer><button onClick={dismiss}>Cancel</button><button className="primary" onClick={()=>apply(stack.present)}>Apply mask</button></footer>
@@ -135,7 +151,7 @@ export function Importer({initial,dismiss,apply,maxAxis,oversize,validateName}) 
       <label>Assign view<select value={index} disabled={reading} onChange={e=>{setIndex(+e.target.value);setError('');}}>
         {views.map((v,i)=><option key={i} value={i}>{v.label} · {v.width} × {v.height} px</option>)}
       </select></label>
-      <p>Choose a PNG up to {maxAxis??view.width} × {maxAxis??view.height} pixels and 4 MiB. Each pixel represents one voxel. Colours snap to the project palette. Alpha below 128 is empty.</p>
+      <p>Choose a PNG up to {maxAxis??view.width} × {maxAxis??view.height} pixels and 4 MiB. Each pixel represents one voxel. {maxAxis?'Guides keep their original colours. Masks use the project palette.':'Colours snap to the project palette.'} Alpha below 128 is empty in the mask.</p>
       {oversize&&<p>If the image exceeds this view, you can review grid options before importing.</p>}
       <label className="fileButton"><Upload size={18}/>Choose PNG
         <input ref={input} type="file" accept="image/png" disabled={reading} onChange={read}/>
@@ -306,7 +322,8 @@ export function ReferenceList({doc,active,report,pick,update,loadExample,busy}){
           return <div className={'preview checker'+(on?' selected':'')+(ref.enabled?'':' muted')} key={i}>
             <button className="previewbutton" aria-label={'Select '+view.label} aria-pressed={on} onClick={()=>pick(i)}>
               <span className="name">{view.label}</span>
-              <div className="raster"><Bitmap view={view} slots={measure.target} marked={ref.enabled?measure.projected:null}/></div>
+              <div className="raster"><Bitmap view={view} slots={measure.target} colours={doc.palette}
+                source={ref} marked={!ref.rgba&&ref.enabled?measure.projected:null}/></div>
               <span className="dimensions">{view.width} × {view.height}</span>
             </button>
             <IconButton icon={ref.enabled?Eye:EyeOff} label={(ref.enabled?'Exclude ':'Include ')+view.label}
@@ -322,10 +339,12 @@ export function ReferenceList({doc,active,report,pick,update,loadExample,busy}){
 }
 
 const originalColours={palette:[...palette],names:[...names]};
+let activePalette,activeNames;
 function activate(doc){
   configureGrid(doc.size,!!doc.example);
   palette.splice(0,palette.length,...doc.palette);
   names.splice(0,names.length,...doc.names);
+  activePalette=doc.palette;activeNames=doc.names;
 }
 async function kestrel(pristine,solve,shift=false){
   const model=await rebuild(null,example(pristine,shift),solve,false,exampleSize);
@@ -351,12 +370,14 @@ function Studio({initial,pristine,solve,Workspace}) {
     setError('');
   }
   const makeExample=shift=>kestrel(pristine,solve,shift);
-  const [active,pick]=useState(0), [slot,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
+  const [active,pick]=useState(0), [selection,setSlot]=useState(8), [tool,selectTool]=useState('orbit');
+  const slot=Math.min(selection,doc.palette.length-1);
   const [expanded,expand]=useState(false), [modal,show]=useState(null), [error,setError]=useState('');
   const [busy,setBusy]=useState(false), busyRef=useRef(false);
   // Import and batched Undo/Redo can cross grid sizes. Resolve the final
   // document's strides before reading any sparse edits or projections.
-  if(Workspace&&doc.size.some((n,i)=>n!==size[i]))configureGrid(doc.size,!!doc.example);
+  if(Workspace&&(activePalette!==doc.palette||activeNames!==doc.names||
+    doc.size.some((n,i)=>n!==size[i])))activate(doc);
   const cells=useMemo(()=>materialize(doc),[doc]);
   const truthCells=useMemo(()=>!Workspace||doc.example?readTruth():null,[doc.example]);
   const report=useMemo(()=>measurements(cells,doc.refs,truthCells),[cells,doc.refs,truthCells]);
@@ -385,7 +406,7 @@ function Studio({initial,pristine,solve,Workspace}) {
       'enabled' in changes?(changes.enabled?'Include':'Exclude'):'Align';
     const label=action+' '+views[index].label;
     const refs=doc.refs.length?doc.refs:views.map(({width,height})=>({
-      width,height,x:0,y:0,enabled:false,slots:new Uint8Array(width*height)
+      width,height,x:0,y:0,enabled:false,slots:slotBuffer(width*height,doc.palette)
     }));
     const next=refs.map((r,i)=>i===index?{...r,...changes}:r);
     // A reference added to a hand-built model is a guide, never an implicit
@@ -414,9 +435,13 @@ function Studio({initial,pristine,solve,Workspace}) {
     dispatch(changed);
     return changed;
   }
-  function exportModel(name=doc.name||'Kestrel'){
+  function applyPalette(next){
+    if(!busyRef.current&&next!==doc)dispatch(next);
+  }
+  function exportModel(name=doc.name||'Kestrel',encodeRGBA){
     const masks=report.masks.map(({projected,target,...metrics},i)=>({view:views[i].view,...metrics}));
-    const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots)}));
+    const refs=doc.refs.map((r,i)=>({...r,view:views[i].view,slots:Array.from(r.slots),
+      rgba:r.rgba?encodeRGBA(r.rgba):undefined}));
     save(name+'.json',JSON.stringify({version:1,name,size,palette,names,refs,cells,
       example:Workspace?doc.example:undefined,
       edits:[...doc.edits.values()],metrics:{masks,volume:report.volume}},null,0)+'\n');
@@ -440,7 +465,7 @@ function Studio({initial,pristine,solve,Workspace}) {
   },[modal,doc.blocked]);
   return <>
     {Workspace ? <Workspace {...{stack,doc,cells,report,busy,active,pick,update,documentId,replaceDocument,clearScene,makeExample,slot,setSlot,
-      edit,transform,historyStep,importReference,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
+      edit,transform,historyStep,importReference,applyPalette,exportModel,modal,show,openMask}}/> : <main className={expanded?'full':''} aria-busy={busy}>
     <header className="topbar">
       <div className="brand"><Logo/>SpriteJank</div>
       <div className="crumb"><Box/>Kestrel <ChevronRight/><span>Reconstruction</span></div>
@@ -474,7 +499,7 @@ function Studio({initial,pristine,solve,Workspace}) {
     {modal==='help'&&<Help dismiss={dismiss} workspace={!!Workspace}/>}
     {!Workspace&&modal==='import'&&<Importer initial={active} dismiss={dismiss} apply={importReference}/>}
     {modal==='mask'&&<MaskEditor source={doc.refs[maskIndex]} view={views[maskIndex]} slot={slot} dismiss={dismiss}
-      apply={slots=>{dismiss();update({slots,modified:true,enabled:true},maskIndex);}}/>}
+      apply={pixels=>{dismiss();update({...pixels,modified:true,enabled:true},maskIndex);}}/>}
   </>;
 }
 

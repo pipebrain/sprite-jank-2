@@ -48,6 +48,8 @@ def notices(workspace=False):
             if version != locked["node_modules/" + name]["version"] or version != "4.13.1":
                 raise ValueError(f"Check the workspace license notice and lockfile for {name} {version}")
         parts.append((WORKSPACE / "notices/Dockview.txt").read_text())
+        parts.extend(["PLAYPAL bank 0 • Freedoom Phase 2 (0.13.0) • Colin Phipps",
+                      (HERE.parent / "gate0/notices/Freedoom.txt").read_text()])
     return "\n\n".join(parts)
 
 
@@ -113,6 +115,13 @@ def build(stage, workspace=False):
     data["notices"] = notices(workspace)
     shared = "".join(f"export const {key} = {json.dumps(data[key])};\n"
                      for key in ("references", "truth", "palette", "names", "notices"))
+    if workspace:
+        # The checked-in bank matches the audited Freedoom Phase 2 lump.
+        pins = json.loads((ROOT / "docs/spritejank-2.0/planning/provenance.json").read_text())
+        bank = (ROOT / "src/sprite_gen/data/playpal.lmp").read_bytes()
+        if len(bank) != 768 or sha256(bank).hexdigest() != pins["phase2Palette"]["sha256"]:
+            raise ValueError("Unexpected PLAYPAL bank")
+        shared += f"export const playpal = new Uint8Array({list(bank)});\n"
 
     def bundle(folder, source):
         (stage / "generated.js").write_text(shared + source)

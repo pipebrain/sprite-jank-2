@@ -21,6 +21,7 @@ import {useProjects,starter} from './projects.jsx';
 import {GridSettings} from './grid-settings.jsx';
 import {SpriteExport} from './sprite-export.jsx';
 import {ReferenceImport} from './reference-import.jsx';
+import {ProjectPalette} from './palette-editor.jsx';
 
 const theme={name:'Kestrel',className:'dockview-theme-dark',gap:4};
 const small=matchMedia('(max-width: 800px), (max-height: 455px)');
@@ -150,6 +151,7 @@ function LayoutHelp({dismiss}){
       <p>File → Save keeps the project, palette, references and edits. Open Recent includes local recovery copies. Export JSON makes a portable snapshot. Kestrel is in File → Examples, with the alignment exercise under Help → Tutorials.</p>
       <p>File → Export Sprite (PNG) renders the whole model on transparency. Choose an angle, pixel dimensions and either viewport shading or exact palette colours. The selected viewport supplies the starting angle.</p>
       <p>File → Import Reference Image (PNG) accepts guides up to 512 × 512 pixels and 4 MiB. If a guide exceeds its plane, review the new dimensions before growing the grid or starting a new project. One Undo reverses a grid expansion and its import together.</p>
+      <p>Edit → Project Palette lets you edit up to 256 swatches, choose Doom PLAYPAL or Kestrel, import a palette file or pull colours from a PNG. Editing a swatch recolours all voxels that use it. The PNG guide keeps its own colours. Type “palette” to open the editor.</p>
       <h3>Workspaces</h3>
       <p>Switch tabs to change your layout. Each tab keeps its own panels, cameras and links. Add a workspace with + or duplicate the current one from its menu. Double-click a tab to rename it or drag to reorder.</p>
       <h3>Find a command</h3>
@@ -279,6 +281,7 @@ function Workspace(state){
       {projects.dialogContent}
       {modal==='import'&&<ReferenceImport session={session}/>}
       {popupType==='grid'&&<GridSettings session={session} dismiss={dismiss}/>}
+      {popupType==='palette'&&<ProjectPalette session={session} dismiss={dismiss}/>}
       {popupType?.sprite&&<SpriteExport session={session} source={popupType.sprite} dismiss={dismiss}/>}
       {menu&&<MenuList menu={menu} close={()=>setMenu(null)}/>}
       {popupType==='guide'&&<LayoutHelp dismiss={dismiss}/>}

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeTruth, names, palette } from '../fixture.js';
 import {
-  compare, configureGrid, editCell, editCells, example, history, inside, key, materialize, measurements,
-  quantize, rebuild, registered, renderView, requestFor, rgba, size, views,
+  compare, configureGrid, editCell, editCells, editPatch, example, history, inside, key, materialize, measurements,
+  quantize, rebuild, registered, registeredRGBA, renderView, requestFor, rgba, size, views,
 } from '../model.js';
 
 const truth = makeTruth();
@@ -99,6 +99,55 @@ test('palette slots round-trip through RGBA and the alpha threshold is inclusive
   assert.deepEqual(quantize(bytes, palette), slots);
   const nearRed = [241,50,81];
   assert.deepEqual([...quantize([...nearRed,127,...nearRed,128], palette)], [0,10]);
+});
+
+const fullPalette=['#00000000',...Array.from({length:256},(_,i)=>'#ABCD'+i.toString(16).padStart(2,'0'))];
+
+test('all 256 opaque slots survive quantization independently of empty slot 0',()=>{
+  const ids=Uint16Array.from(fullPalette.keys());
+  assert.deepEqual(quantize(rgba(ids,fullPalette),fullPalette),ids);
+  const compact=fullPalette.slice(0,-1);
+  assert.deepEqual(quantize([171,205,254,255],compact),Uint8Array.of(255));
+  const pixels=[171,206,255,128,171,206,255,127,171,206,255,255];
+  assert.deepEqual(quantize(pixels,fullPalette),Uint16Array.of(256,0,256));
+  const duplicates=['#00000000','#000000','#000002','#000000'];
+  assert.deepEqual(quantize([0,0,0,255,0,0,1,255,0,0,2,255],duplicates),Uint8Array.of(1,1,2));
+});
+
+test('edits, transforms and projections distinguish slot 256 from empty space',()=>{
+  const doc={base:[[0,0,0,256],[1,0,0,255]],edits:new Map(),palette:fullPalette};
+  const points=[[0,0,0],[1,0,0]];
+  const painted=editCells(doc,points,256);
+  assert.deepEqual([...painted.edits.values()],[[1,0,0,256]]);
+  const cleared=editCells(painted,points,0);
+  assert.deepEqual(materialize(cleared),[]);
+  assert.equal(editPatch(cleared,doc.base).edits.size,0);
+  const added=editCell(cleared,[1,0,0],256);
+  assert.deepEqual(materialize(added),[[1,0,0,256]]);
+  assert.equal(editCell(added,[0,0,0],257),added);
+  assert.equal(editPatch(doc,[[0,0,0,0],[1,0,0,257]]),doc);
+  const small={...doc,base:[],palette:fullPalette.slice(0,2)};
+  assert.equal(editCell(small,[0,0,0],2),small);
+  const cells=[[1,0,0,255],[0,1,0,3],[0,0,0,256]];
+  assert.deepEqual(renderView(cells,views[0]).slice(-32,-30),Uint16Array.of(256,255));
+  const ref={width:2,height:1,enabled:true,x:0,y:0,slots:Uint16Array.of(0,256)};
+  assert.equal(registered(ref,views[0]).slots[47*32+16],256);
+  assert.throws(()=>requestFor([ref,refs[1]]),/palette slot/);
+});
+
+test('RGBA references retain source colour and alpha at the same clipped offsets as masks',()=>{
+  const pixels=Uint8ClampedArray.of(1,2,3,255,4,5,6,64,7,8,9,255,10,11,12,128,13,14,15,255,16,17,18,0);
+  const source={width:3,height:2,rgba:pixels,slots:quantize(pixels,palette)};
+  for(const [axis,x,y,start,offset] of [['front',-2,1,1,18],['top',3,-2,3,4]]){
+    const ref={...source,x,y},view={view:axis,width:6,height:4};
+    const expected=new Uint8ClampedArray(6*4*4);
+    expected.set(pixels.slice(4*start,4*(start+2)),4*offset);
+    const registeredPixels=registeredRGBA(ref,view);
+    assert.deepEqual(registeredPixels,expected);
+    assert.deepEqual(quantize(registeredPixels,palette),registered(ref,view).slots);
+    assert.ok(!registeredRGBA({...ref,x:6},view).some(Boolean));
+    assert.ok(!registeredRGBA({...ref,y:-4},view).some(Boolean));
+  }
 });
 
 test('registration centres cropped rasters, grounds vertical views and counts clipped ink', () => {

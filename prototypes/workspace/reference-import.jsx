@@ -1,6 +1,7 @@
-import React from 'react';
+import React,{useMemo,useState} from 'react';
 import {Importer} from './studio.jsx';
-import {views} from './model.js';
+import {views,quantize} from './model.js';
+import {extractPalette} from './project-palette.js';
 import {maxGridAxis,validateReferenceFilename,validateSize} from './project-file.js';
 import {growForReference,newReferenceSize,referenceSize} from './reference-grid.js';
 import {starter} from './projects.jsx';
@@ -10,14 +11,16 @@ function GridOptions({session,index,image,back}){
   const view=views[index];
   const grown=referenceSize(doc.size,index,image);
   const fresh=newReferenceSize(index,image);
+  const extracted=useMemo(()=>extractPalette(image.rgba),[image]);
+  const [useImage,setUseImage]=useState(true);
   let reason='';
   if(doc.example)reason='Kestrel reconstruction needs its original grid.';
   else try{validateSize(grown);}catch(error){reason=error.message;}
 
   function create(){
-    // The image was quantized against the open project's palette.
-    const empty={...starter('empty',fresh),palette:doc.palette,names:doc.names};
-    const next=growForReference(empty,index,image);
+    const {palette,names}=useImage?extracted:doc;
+    const empty={...starter('empty',fresh),palette,names};
+    const next=growForReference(empty,index,useImage?{...image,slots:quantize(image.rgba,palette)}:image);
     show(null);
     newFromReference(next,index);
   }
@@ -36,6 +39,8 @@ function GridOptions({session,index,image,back}){
       <div>
         <button className={reason?'primary':'secondary'} onClick={create}>New project from PNG</button>
         <p>Start with an empty {fresh.join(' × ')} grid and the image as a {view.label} guide.</p>
+        <label className="extract-option"><input type="checkbox" checked={useImage} onChange={e=>setUseImage(e.target.checked)}/>
+          Use {extracted.count>256?'the 256 most frequent':extracted.count} PNG {extracted.count===1?'colour':'colours'} for the new palette</label>
       </div>
     </div>
     <footer><button onClick={back}>Choose another PNG</button><button onClick={()=>show(null)}>Cancel</button></footer>

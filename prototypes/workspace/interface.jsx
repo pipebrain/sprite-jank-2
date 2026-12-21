@@ -2,7 +2,7 @@ import React,{useContext} from 'react';
 import {
   Undo2,Redo2,Download,Maximize2,Minimize2,Check,Upload,Plus,RotateCcw,BookOpen,FileImage,
   Box,FileText,MousePointer2,Menu,Search,Settings2,Minimize,SlidersHorizontal,SquareTerminal,PanelsTopLeft,
-  PanelBottom,History,Fullscreen,Shrink,Axis3D,FilePlus2,FolderOpen,Save,SaveAll,Trash2,Grid3X3,FlaskConical,Crosshair
+  PanelBottom,History,Fullscreen,Shrink,Axis3D,FilePlus2,FolderOpen,Save,SaveAll,Trash2,Grid3X3,FlaskConical,Crosshair,Palette as Swatches
 } from 'lucide-react';
 import {Logo} from './brand.jsx';
 import {IconButton,save} from './studio.jsx';
@@ -52,7 +52,7 @@ export function AppBar(){
     ...[...s.flips,...s.rotations].map(({id,icon,label,disabled})=>[label,icon,()=>run(id),!!disabled,shortcut(id)]),
     ['Rotation pivot',Crosshair,s.pivots.map(({id,icon,label,disabled,value})=>
       [label,icon,()=>run(id),!!disabled,shortcut(id),s.pivot===value]),s.pivots.every(p=>p.disabled)],
-    null,operation('Clear Scene…',Trash2,'edit.clear'),null,preferences];
+    null,operation('Project Palette…',Swatches,'palette.open'),operation('Clear Scene…',Trash2,'edit.clear'),null,preferences];
   const search=['Search commands…',Search,()=>run('panel.commandList'),false,shortcut('panel.commandList')];
   const line=['Enter command…',SquareTerminal,()=>run('commands.open'),false,shortcut('commands.open')];
   const help=[

@@ -8,6 +8,7 @@ import {toggleNavigation,cameraLabels} from './navigation.js';
 import {exportSprite,parseSprite} from './sprite-export.jsx';
 import {toolModes} from './tool-modes.js';
 import {registerPrecision} from './precision-commands.js';
+import {commitPalette,editSwatch,replacePalette,sourcePalette} from './palette-actions.js';
 import {
   Box,Command,PanelsTopLeft,MousePointer2,SlidersHorizontal,Undo2,Redo2,Settings2,
   Crosshair,Palette,SquareTerminal,BookOpen,Grid3X3,Link2,Image,Scan,ZoomIn,ZoomOut,
@@ -50,11 +51,14 @@ function sliceArg(text){
     fail('Enter an axis and a grid index, for example Z '+Math.floor(size[2]/2)+', or off.');
   return [{axis,index}];
 }
-function colourArg(text){
-  const q=text.toLowerCase();
-  const slot=palette.findIndex((hex,i)=>i>0&&[names[i].toLowerCase(),String(i),hex.toLowerCase()].includes(q));
+// A macro can change the palette before choosing its next colour. Resolve
+// the name or slot against the active palette when this step executes.
+function colourSlot(text){
+  const q=String(text).toLowerCase();
+  if(/^\d+$/.test(q)&&Number(q)>0&&Number(q)<palette.length)return Number(q);
+  const slot=palette.findIndex((hex,i)=>i>0&&[names[i].toLowerCase(),hex.toLowerCase()].includes(q));
   if(slot<1)fail('Choose a palette name, hex colour or slot from 1 to '+(palette.length-1)+'.');
-  return [slot];
+  return slot;
 }
 function viewAxes({right,down},slice){
   const dominant=(vector,skip)=>[0,1,2].filter(index=>index!==skip)
@@ -154,6 +158,20 @@ export function createCommands(s,tools){
     ()=>s.dialog('grid'),{aliases:['grid and snap','grid snap']});
   global('file.import','Import Reference Image (PNG)','File · Import a PNG reference image.',
     ()=>s.show('import'),{disabled:busy,aliases:['import png']});
+  global('palette.open','Project Palette','Edit · Manage colours, load presets, extract colours and import or export palette files.',
+    ()=>s.dialog('palette'),{icon:Palette,disabled:busy,aliases:['palette','project palette']});
+  edit('palette.set','Edit swatch','Recolour every voxel using a project palette slot.',
+    (_,slot,hex,name)=>commitPalette(s,editSwatch(s.doc,slot,hex,name)),
+    {icon:Palette,disabled:busy,args:'slot #RRGGBB [name]',example:'palette set 8 #FF8844 Copper',parse:text=>{
+      const [slot,hex,...name]=text.split(' ');
+      if(!/^\d+$/.test(slot)||!/^#[\da-f]{6}$/i.test(hex))fail('Enter a slot and hex colour, for example 8 #FF8844.');
+      return [+slot,hex,...(name.length?[name.join(' ')]:[])];
+    }});
+  for(const [key,label,choices] of [['preset','Apply palette preset',['doom','kestrel']],['extract','Extract guide colours',['front','side','top']]]){
+    edit('palette.'+key,label,'Replace the project palette and match existing voxels to the closest colours.',
+      (_,source)=>commitPalette(s,replacePalette(s.doc,sourcePalette(s.doc,source))),
+      {icon:Palette,disabled:busy,args:choices.join(' | '),parse:options(choices),example:'palette '+key+' '+choices[0]});
+  }
   global('file.export','Export JSON','File · Download a snapshot of your model.',()=>s.exportModel(),{disabled:blocked});
   global('file.sprite','Export Sprite (PNG)','File · Render the whole model to a transparent PNG from the selected view or a named angle.',
     (id,...args)=>exportSprite(s,id,...args),{disabled:blocked||(!s.cells.length?'Add voxels before exporting a sprite.':''),
@@ -216,8 +234,8 @@ export function createCommands(s,tools){
   edit('cursor.center','Centre cursor','Tools · Return the cursor to the grid centre.',()=>s.place(size.map(n=>Math.floor(n/2))));
   edit('cursor.selection','Move cursor to selection','Tools · Place the cursor on the selected cell.',()=>s.place(s.markers.selection),
     {disabled:!s.markers.selection?'Select a cell first.':''});
-  edit('colour.set','Choose colour','Colour · Choose a colour by name, hex or palette slot.',(_,slot)=>s.choose(slot),
-    {syntax:'colour',aliases:['color'],args:'name | hex | slot',parse:colourArg,example:'colour Signal red'});
+  edit('colour.set','Choose colour','Colour · Choose a colour by name, hex or palette slot.',(_,value)=>s.choose(colourSlot(value)),
+    {syntax:'colour',aliases:['color'],args:'name | hex | slot',parse:t=>[t],example:'colour Signal red'});
   edit('selection.clear','Clear selection','Cancel the current action or leave maximized view.',()=>{
     if(s.precision.spec||s.markers.anchor)s.precision.cancel();
     else if(!s.precision.region&&desk.api?.hasMaximizedGroup())desk.api.exitMaximizedGroup();

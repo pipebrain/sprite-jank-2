@@ -7,6 +7,16 @@ import {maxSpriteSide, renderSprite} from '../viewport.js';
 const cells = [[11,10,12,1],[12,10,12,2],[11,11,12,3],[11,10,13,4]];
 const front = {view:'Front'};
 
+test('the last PLAYPAL colour is opaque and occludes cells behind it in both rendering modes',()=>{
+  const full=['#00000000',...Array(255).fill('#ABCD00'),'#123456'];
+  const model=[[0,1,0,1],[0,0,0,256]];
+  for(const shaded of [false,true]){
+    const image=renderSprite(model,full,front,3,1,shaded);
+    assert.deepEqual([...image],[0,0,0,0,18,52,86,255,0,0,0,0]);
+  }
+  assert.deepEqual([...renderSprite(model,full,{view:'Back'},1,1)],[171,205,0,255]);
+});
+
 test('all six cardinal sprites use exact colours, depth order and transparent margins', () => {
   const slots = {
     Front:[4,0,1,2], Back:[0,4,2,3], Side:[4,0,2,3],

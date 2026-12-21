@@ -21,11 +21,20 @@ export const key = ([x,y,z]) => x + size[0] * (y + z*size[1]);
 export const inside = p => p.length >= 3 && size.every((n,i) => Number.isInteger(p[i]) && p[i]>=0 && p[i]<n);
 const alphabet = '.123456789ABC';
 
+// Slot zero is always empty. Only a full 256-colour palette needs a
+// second byte to distinguish its last opaque colour from transparency.
+export function slotBuffer(length,palette) {
+  return palette?.length>256 ? new Uint16Array(length) : new Uint8Array(length);
+}
+
 export function renderView(cells, {width,height,ray}) {
-  const slots = new Uint8Array(width*height);
+  let slots = new Uint8Array(width*height);
   // A ray can cross 512 cells. Depth 255 is a valid voxel coordinate.
   const depth = new Uint16Array(width*height).fill(0xffff);
   for (const cell of cells) {
+    // Projections can also be rendered directly from a cell list, without
+    // the owning document. Widen once on demand, preserving earlier pixels.
+    if (cell[3]>255 && slots.BYTES_PER_ELEMENT===1) slots=new Uint16Array(slots);
     const [u,v,d] = ray(cell), i = v*width + u;
     if (d < depth[i]) {
       slots[i] = cell[3];
@@ -37,31 +46,65 @@ export function renderView(cells, {width,height,ray}) {
 
 export function rgba(slots, palette) {
   const data = new Uint8ClampedArray(slots.length*4);
-  const colors = palette.map(c => c.slice(1,7).match(/../g).map(hex=>parseInt(hex,16)));
-  slots.forEach((s,i)=>{ if (s) data.set([...colors[s],255],i*4); });
+  const colors = palette.map(c => [...c.slice(1,7).match(/../g).map(hex=>parseInt(hex,16)),255]);
+  slots.forEach((s,i)=>{ if (s) data.set(colors[s],i*4); });
   return data;
 }
 
 export function quantize(data, palette) {
-  const colors = palette.slice(1).map(c => c.slice(1,7).match(/../g).map(hex=>parseInt(hex,16)));
-  const slots = new Uint8Array(data.length/4);
+  const slots = slotBuffer(data.length/4,palette);
+  const colors = palette.map(hex=>parseInt(hex.slice(1,7),16));
+  const matches = new Map();
+  // Resolve exact matches up front. Duplicate entries and equidistant
+  // shades use the first matching slot, just like the original importer.
+  for(let s=colors.length-1;s>0;s--)matches.set(colors[s],s);
   for (let i=0;i<slots.length;i++) {
     if (data[4*i+3] < 128) continue;
-    let min = Infinity;
-    colors.forEach(([r,g,b],index) => {
-      const delta = (r-data[4*i])**2 + (g-data[4*i+1])**2 + (b-data[4*i+2])**2;
-      if (delta < min) { min = delta; slots[i] = index+1; }
-    });
+    const r=data[4*i],g=data[4*i+1],b=data[4*i+2],rgb=(r<<16)|(g<<8)|b;
+    let slot=matches.get(rgb);
+    if (slot===undefined) {
+      let min=Infinity;
+      for(let s=1;s<colors.length;s++){
+        const color=colors[s];
+        const dr=(color>>16)-r, dg=((color>>8)&255)-g, db=(color&255)-b;
+        const delta=dr*dr+dg*dg+db*db;
+        if(delta<min){min=delta;slot=s;}
+      }
+      matches.set(rgb,slot);
+    }
+    slots[i]=slot;
   }
   return slots;
 }
 
-// Offsets never mutate the underlying pixels, even if part of a view moves outside the grid.
-export function registered(ref, view) {
-  const slots = new Uint8Array(view.width*view.height);
-  let clipped = 0;
+function registration(ref,view) {
   const left = Math.floor((view.width-ref.width)/2)+ref.x;
   const top = (view.view==='top' ? Math.floor((view.height-ref.height)/2) : view.height-ref.height)+ref.y;
+  return {left,top};
+}
+
+// Register the source pixels independently of the palette-indexed mask.
+// Preserve partial alpha and all RGB channels, even below the mask threshold.
+export function registeredRGBA(ref,view) {
+  const data=new Uint8ClampedArray(view.width*view.height*4);
+  const {left,top}=registration(ref,view);
+  const x0=Math.max(0,-left), x1=Math.min(ref.width,view.width-left);
+  const y0=Math.max(0,-top), y1=Math.min(ref.height,view.height-top);
+  if(x1<=x0)return data;
+  for(let y=y0;y<y1;y++){
+    const row=y*ref.width;
+    data.set(ref.rgba.subarray(4*(row+x0),4*(row+x1)),4*((top+y)*view.width+left+x0));
+  }
+  return data;
+}
+
+// Offsets never mutate the underlying pixels, even if part of a view moves outside the grid.
+export function registered(ref, view) {
+  const length=view.width*view.height;
+  const wide=ref.slots instanceof Uint16Array || (Array.isArray(ref.slots)&&ref.slots.some(s=>s>255));
+  const slots=wide ? new Uint16Array(length) : new Uint8Array(length);
+  let clipped = 0;
+  const {left,top}=registration(ref,view);
   ref.slots.forEach((s,i)=>{
     if (!s) return;
     const u=i%ref.width+left, v=Math.floor(i/ref.width)+top;
@@ -147,10 +190,14 @@ export function editCell(doc,point,slot) {
   return editCells(doc,[point],slot);
 }
 
+function validSlot(doc,slot) {
+  return Number.isInteger(slot) && slot>=0 && slot<(doc.palette?.length??alphabet.length);
+}
+
 // A brush or flood fill is one transaction. Index the base once and copy the
 // override map only on the first real change, even for a large selection.
 export function editCells(doc,points,slot) {
-  if (doc.blocked || !Number.isInteger(slot) || slot<0 || slot>=alphabet.length) return doc;
+  if (doc.blocked || !validSlot(doc,slot)) return doc;
   return writeCells(doc,points,slot);
 }
 
@@ -159,14 +206,14 @@ export function editCells(doc,points,slot) {
 export function editPatch(doc,cells) {
   if(doc.blocked||!cells.length)return doc;
   // Reject the entire transform if either endpoint of a swap is invalid.
-  if(cells.some(c=>c.length!==4||!inside(c)||!Number.isInteger(c[3])||c[3]<0||c[3]>=alphabet.length))return doc;
+  if(cells.some(c=>c.length!==4||!inside(c)||!validSlot(doc,c[3])))return doc;
   return writeCells(doc,cells);
 }
 
 function writeCells(doc,points,uniform) {
-  // One byte per grid cell (at most 2 MiB) avoids building millions of
+  // One or two bytes per grid cell (at most 4 MiB) avoid building millions of
   // temporary [key, colour] pairs when painting a dense base.
-  const base=points.length>1&&doc.base.length ? new Uint8Array(size[0]*size[1]*size[2]) : null;
+  const base=points.length>1&&doc.base.length ? slotBuffer(size[0]*size[1]*size[2],doc.palette) : null;
   if(base)for(const cell of doc.base)base[key(cell)]=cell[3];
   let edits=doc.edits;
   for(const point of points){
